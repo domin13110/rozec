@@ -1,2 +1,2 @@
 # rozec
-Rozette Compiler written in Rust. Rozette -> Luau for Roblox and standalone Luau.
+Rozette Compiler written in Blood. Rozette -> Luau for Roblox and standalone Luau.
