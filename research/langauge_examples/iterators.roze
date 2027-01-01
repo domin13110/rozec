@@ -1,0 +1,131 @@
+// ITERATORS
+// The Luau this becomes is in the block comment at the bottom.
+
+let prices: [number] = [10, 25, 40];
+
+// map changes every item. collect puts the results in a new list.
+let doubled: [number] = prices.iter().map(|price| price * 2).collect();
+for price in doubled {
+    print(price); // 20, 50, 80
+}
+print(prices[1]); // 10
+
+// filter keeps the items where the closure gives true.
+let cheap: [number] = prices.iter().filter(|price| price < 30).collect();
+print(cheap.len()); // 2
+
+// Steps can be chained. They run item by item, from top to bottom.
+struct Agent {
+    name: str,
+    health: number,
+}
+let agents: [Agent] = [
+    Agent { name: "Ellen", health: 80 },
+    Agent { name: "Bob", health: 0 },
+    Agent { name: "Ann", health: 35 },
+];
+let alive: [str] = agents
+    .iter()
+    .filter(|agent| agent.health > 0)
+    .map(|agent| agent.name)
+    .collect();
+for name in alive {
+    print(name); // Ellen, Ann
+}
+
+// These give one value instead of a list.
+let total: number = prices.iter().sum();
+print(total); // 75
+let has_dead = agents.iter().any(|agent| agent.health == 0);
+print(has_dead); // true
+let most_health = agents.iter().fold(0, |best, agent| if agent.health > best { agent.health } else { best });
+print(most_health); // 80
+
+// find gives the first match as an Option.
+let expensive = prices.iter().find(|price| price > 20);
+print(expensive.unwrap_or(0)); // 25
+
+// A for loop can use a chain directly, without making a list.
+for price in prices.iter().filter(|price| price > 20) {
+    print(price); // 25, 40
+}
+
+// ERRORS
+// prices.iter().filter(|price| *price < 30)    error: price is a number, not a reference, write `price < 30`
+// prices.iter().filter(|&price| price < 30)    error: builtin types cannot be referenced, write `|price|`
+// let doubled: [number] = prices.iter().map(|price| price * 2);    error: this is an iterator, add `.collect()`
+// let numbers = prices.iter();                                     error: an iterator can't be kept in a variable for now, add `.collect()`
+// prices.map(|price| price * 2)                                    error: write `prices.iter().map(...)`
+// let list: Vec<number> = prices.iter().collect();                 error: Vec doesn't exist, write `[number]`
+
+/*
+local prices: { number } = { 10, 25, 40 }
+
+local doubled: { number } = {}
+for _, price in prices do
+    table.insert(doubled, price * 2)
+end
+for _, price in doubled do
+    print(price)
+end
+print(std.unwrap(prices[1]))
+
+local cheap: { number } = {}
+for _, price in prices do
+    if price < 30 then
+        table.insert(cheap, price)
+    end
+end
+print(#cheap)
+
+type Agent = { name: string, health: number }
+
+local agents: { Agent } = {
+    { name = "Ellen", health = 80 },
+    { name = "Bob", health = 0 },
+    { name = "Ann", health = 35 },
+}
+local alive: { string } = {}
+for _, agent in agents do
+    if agent.health > 0 then
+        table.insert(alive, agent.name)
+    end
+end
+for _, name in alive do
+    print(name)
+end
+
+local total: number = 0
+for _, price in prices do
+    total += price
+end
+print(total)
+local has_dead = false
+for _, agent in agents do
+    if agent.health == 0 then
+        has_dead = true
+        break
+    end
+end
+print(has_dead)
+local most_health = 0
+for _, agent in agents do
+    most_health = if agent.health > most_health then agent.health else most_health
+end
+print(most_health)
+
+local expensive: number? = nil
+for _, price in prices do
+    if price > 20 then
+        expensive = price
+        break
+    end
+end
+print(if expensive == nil then 0 else expensive)
+
+for _, price in prices do
+    if price > 20 then
+        print(price)
+    end
+end
+*/

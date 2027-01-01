@@ -1,0 +1,171 @@
+// COLLECTIONS
+// The Luau this becomes is in the block comment at the bottom.
+
+// [T] is a list. It starts at 1.
+let mut items: [str] = ["Sword", "Shield", "Potion"];
+print(items[1]);    // Sword
+print(items.len()); // 3
+
+// Change an item, add one to the end, take the last one off.
+items[2] = "Bow";
+items.push("Arrow");
+print(items[2]);                   // Bow
+print(items.len());                // 4
+print(items.pop().unwrap_or("-")); // Arrow
+print(items.len());                // 3
+
+// Put an item at a position, or take it out.
+items.insert(1, "Map");
+print(items[1]); // Map
+items.remove(1);
+print(items[1]); // Sword
+
+// get, first and last give an Option, because the item may not exist.
+print(items.last().unwrap());           // Potion
+print(items.get(9).unwrap_or("Empty")); // Empty
+print(items.contains("Bow"));           // true
+
+// Loop over the items, with or without the index.
+for item in items {
+    print(item); // Sword, Bow, Potion
+}
+for (i, item) in items.enumerate() {
+    print(`{i} {item}`); // 1 Sword, 2 Bow, 3 Potion
+}
+
+// The same value several times.
+let mut scores = [0; 3];
+scores[1] = 7;
+print(scores[1] + scores[2] + scores[3]); // 7
+
+// lua_sort() is Luau's fast sort. Use sort() when equal items must keep their order.
+let mut prices: [number] = [30, 10, 20];
+prices.lua_sort();
+print(prices[1]); // 10
+
+// HashMap<K, V> finds a value by its key.
+let mut coins: HashMap<str, number> = HashMap::new();
+coins.insert("Ellen", 50);
+coins.insert("Bob", 20);
+print(coins["Ellen"]);                 // 50
+print(coins.get("Tom").unwrap_or(0));  // 0
+print(coins.contains_key("Bob"));      // true
+print(coins.len());                    // 2
+
+// update() changes a value: the key, what to start from, and the change.
+coins.update("Bob", 0, |n| n + 5);
+coins.update("Ann", 0, |n| n + 5);
+print(coins["Bob"]); // 25
+print(coins["Ann"]); // 5
+coins.remove("Ann");
+
+// Remove a key.
+coins.remove("Bob");
+print(coins.contains_key("Bob")); // false
+
+// Any value can be a key. Structs and lists are found only by the same one,
+// not by equal values.
+let chest = ["Sword"];
+let mut owners: HashMap<[str], str> = HashMap::new();
+owners.insert(chest, "Ellen");
+print(owners.get(chest).unwrap_or("Nobody"));     // Ellen
+print(owners.get(["Sword"]).unwrap_or("Nobody")); // Nobody
+
+// Loop over the pairs. The order is not fixed.
+for (name, amount) in coins {
+    print(`{name} has {amount}`); // Ellen has 50
+}
+
+// ERRORS
+// items[0]                              error: indexes start at 1
+// items.push(5);                        error: 5 is a number, this list holds `str`
+// let items: Vec<str> = vec!["Sword"];  error: Vec doesn't exist, write `[str]` and `["Sword"]`
+// coins.get(&"Bob")                     error: builtin types cannot be referenced, write `coins.get("Bob")`
+// *coins.entry("Bob").or_insert(0) += 5;  error: entry() doesn't exist, write `coins.update("Bob", 0, |n| n + 5)`
+// items[10] = "Bow";                    no error, but it leaves a gap, so use push()
+// items[9]                              stops while running: there is no item 9
+
+/*
+local items: { string } = { "Sword", "Shield", "Potion" }
+print(std.unwrap(items[1]))
+print(#items)
+
+items[2] = "Bow"
+table.insert(items, "Arrow")
+print(std.unwrap(items[2]))
+print(#items)
+local popped = table.remove(items)
+print(if popped == nil then "-" else popped)
+print(#items)
+
+table.insert(items, 1, "Map")
+print(std.unwrap(items[1]))
+table.remove(items, 1)
+print(std.unwrap(items[1]))
+
+print(std.unwrap(items[#items]))
+local ninth: string? = items[9]
+print(if ninth == nil then "Empty" else ninth)
+print(table.find(items, "Bow") ~= nil)
+
+for _, item in items do
+    print(item)
+end
+for i, item in items do
+    print(`{i} {item}`)
+end
+
+local scores = table.create(3, 0)
+scores[1] = 7
+print(std.unwrap(scores[1]) + std.unwrap(scores[2]) + std.unwrap(scores[3]))
+
+local prices: { number } = { 30, 10, 20 }
+table.sort(prices)
+print(std.unwrap(prices[1]))
+
+local coins: { [string]: number } = {}
+coins["Ellen"] = 50
+coins["Bob"] = 20
+print(std.unwrap(coins["Ellen"]))
+local tom: number? = coins["Tom"]
+print(if tom == nil then 0 else tom)
+print(coins["Bob"] ~= nil)
+local coins_len = 0
+for _ in coins do
+    coins_len += 1
+end
+print(coins_len)
+
+do
+    local found_entry = coins["Bob"]
+    if found_entry == nil then
+        found_entry = 0
+    end
+    coins["Bob"] = found_entry + 5
+end
+do
+    local found_entry = coins["Ann"]
+    if found_entry == nil then
+        found_entry = 0
+    end
+    coins["Ann"] = found_entry + 5
+end
+print(std.unwrap(coins["Bob"]))
+print(std.unwrap(coins["Ann"]))
+coins["Ann"] = nil
+
+coins["Bob"] = nil
+print(coins["Bob"] ~= nil)
+
+local chest = { "Sword" }
+local owners: { [{ string }]: string } = {}
+owners[chest] = "Ellen"
+local owner: string? = owners[chest]
+print(if owner == nil then "Nobody" else owner)
+local other_owner: string? = owners[{ "Sword" }]
+print(if other_owner == nil then "Nobody" else other_owner)
+
+for name, amount in coins do
+    print(`{name} has {amount}`)
+end
+*/

@@ -1,0 +1,155 @@
+// OPERATORS
+// The Luau this becomes is in the block comment at the bottom.
+
+struct Wallet {
+    coins: number,
+    gems: number,
+}
+
+// Operators are traits. Add is for `+`.
+// Output is an associated type: a type that the impl has to choose.
+// Here it says what `+` gives back.
+impl Add for Wallet {
+    type Output = Wallet;
+
+    fn add(self, other: Wallet) -> Wallet {
+        Wallet { coins: self.coins + other.coins, gems: self.gems + other.gems }
+    }
+}
+
+let mine = Wallet { coins: 10, gems: 1 };
+let found = Wallet { coins: 5, gems: 2 };
+let both = mine + found;
+print(`{both.coins} coins {both.gems} gems`); // 15 coins 3 gems
+print(mine.coins); // 10
+
+// Mul<number>: the value on the right can have another type.
+impl Mul<number> for Wallet {
+    type Output = Wallet;
+
+    fn mul(self, times: number) -> Wallet {
+        Wallet { coins: self.coins * times, gems: self.gems * times }
+    }
+}
+let doubled = found * 2;
+print(`{doubled.coins} coins {doubled.gems} gems`); // 10 coins 4 gems
+
+// Mul<Wallet>: a second version, for another type.
+impl Mul<Wallet> for Wallet {
+    type Output = Wallet;
+
+    fn mul(self, other: Wallet) -> Wallet {
+        Wallet { coins: self.coins * other.coins, gems: self.gems * other.gems }
+    }
+}
+let multiplied = mine * found;
+print(`{multiplied.coins} coins {multiplied.gems} gems`); // 50 coins 2 gems
+
+// AddAssign is for `+=`. It changes the struct instead of making a new one.
+impl AddAssign for Wallet {
+    fn add_assign(&mut self, other: Wallet) {
+        self.coins += other.coins;
+        self.gems += other.gems;
+    }
+}
+let mut bank = Wallet { coins: 100, gems: 0 };
+bank += found;
+print(`{bank.coins} coins {bank.gems} gems`); // 105 coins 2 gems
+
+// Neg is for `-` in front of a value.
+impl Neg for Wallet {
+    type Output = Wallet;
+
+    fn neg(self) -> Wallet {
+        Wallet { coins: -self.coins, gems: -self.gems }
+    }
+}
+let debt = -found;
+print(debt.coins); // -5
+
+// Your own trait can have an associated type too.
+trait Storage {
+    type Item;
+
+    fn take(&mut self) -> Option<Self::Item>;
+}
+
+struct Chest {
+    items: [str],
+}
+
+impl Storage for Chest {
+    type Item = str;
+
+    fn take(&mut self) -> Option<str> {
+        self.items.pop()
+    }
+}
+
+let mut chest = Chest { items: ["Sword"] };
+print(chest.take().unwrap_or("Empty")); // Sword
+print(chest.take().unwrap_or("Empty")); // Empty
+
+// ERRORS
+// mine - found                 error: Wallet needs `impl Sub for Wallet`
+// 2 * found                    error: number has no `* Wallet`, write `found * 2`
+// mine == found                error: Wallet needs `#[derive(Eq)]`
+// impl Storage for Wallet {    error: the type `Item` is missing
+//     fn take(&mut self) -> Option<number> { None }
+// }
+
+/*
+type Wallet = { coins: number, gems: number }
+
+local Wallet = {}
+
+function Wallet.Add_add(self: Wallet, other: Wallet): Wallet
+    return { coins = self.coins + other.coins, gems = self.gems + other.gems }
+end
+
+local mine: Wallet = { coins = 10, gems = 1 }
+local found: Wallet = { coins = 5, gems = 2 }
+local both = Wallet.Add_add(mine, found)
+print(`{both.coins} coins {both.gems} gems`)
+print(mine.coins)
+
+function Wallet.Mul_mul_number(self: Wallet, times: number): Wallet
+    return { coins = self.coins * times, gems = self.gems * times }
+end
+local doubled = Wallet.Mul_mul_number(found, 2)
+print(`{doubled.coins} coins {doubled.gems} gems`)
+
+function Wallet.Mul_mul_Wallet(self: Wallet, other: Wallet): Wallet
+    return { coins = self.coins * other.coins, gems = self.gems * other.gems }
+end
+local multiplied = Wallet.Mul_mul_Wallet(mine, found)
+print(`{multiplied.coins} coins {multiplied.gems} gems`)
+
+function Wallet.AddAssign_add_assign(self: Wallet, other: Wallet)
+    self.coins += other.coins
+    self.gems += other.gems
+end
+local bank: Wallet = { coins = 100, gems = 0 }
+Wallet.AddAssign_add_assign(bank, found)
+print(`{bank.coins} coins {bank.gems} gems`)
+
+function Wallet.Neg_neg(self: Wallet): Wallet
+    return { coins = -self.coins, gems = -self.gems }
+end
+local debt = Wallet.Neg_neg(found)
+print(debt.coins)
+
+type Chest = { items: { string } }
+
+local Chest = {}
+
+function Chest.Storage_take(self: Chest): string?
+    return table.remove(self.items)
+end
+
+local chest: Chest = { items = { "Sword" } }
+local first = Chest.Storage_take(chest)
+print(if first == nil then "Empty" else first)
+local second = Chest.Storage_take(chest)
+print(if second == nil then "Empty" else second)
+*/

@@ -1,0 +1,256 @@
+// TRAIT OBJECTS
+// The Luau this becomes is in the block comment at the bottom.
+
+trait Usable {
+    fn label(&self) -> str;
+    fn use_once(&mut self);
+}
+
+struct Potion {
+    sips: number,
+}
+
+struct Torch {
+    is_lit: bool,
+}
+
+impl Usable for Potion {
+    fn label(&self) -> str {
+        `Potion with {self.sips} sips`
+    }
+
+    fn use_once(&mut self) {
+        self.sips -= 1;
+    }
+}
+
+impl Usable for Torch {
+    fn label(&self) -> str {
+        if self.is_lit { "Torch, lit" } else { "Torch, dark" }
+    }
+
+    fn use_once(&mut self) {
+        self.is_lit = !self.is_lit;
+    }
+}
+
+// dyn Usable means "some type with the Usable trait", known only while running.
+// So one list can hold different structs. Rust needs Box<dyn Usable> here.
+let mut bag: [dyn Usable] = [Potion { sips: 3 }, Torch { is_lit: false }];
+
+for item in bag {
+    print(item.label()); // Potion with 3 sips, Torch, dark
+}
+
+// Each item runs its own version of the function.
+for mut item in bag {
+    item.use_once();
+    print(item.label()); // Potion with 2 sips, Torch, lit
+}
+
+// A parameter doesn't need dyn. `impl Usable` takes every type with the trait.
+fn inspect(item: &impl Usable) {
+    print(`You see: {item.label()}`);
+}
+let mut torch = Torch { is_lit: true };
+inspect(&torch); // prints You see: Torch, lit
+
+// An item of a mixed list works there too.
+for item in bag {
+    inspect(&item); // prints You see: Potion with 2 sips, You see: Torch, lit
+}
+
+// It is still the same struct, so changes show up in both places.
+let mut held: dyn Usable = torch;
+held.use_once();
+print(torch.is_lit);       // false
+print(torch.ref_eq(held)); // true
+
+// Any type can be dyn, not only structs.
+trait Describe {
+    fn describe(&self) -> str;
+}
+
+impl Describe for number {
+    fn describe(&self) -> str {
+        `{self} coins`
+    }
+}
+
+impl Describe for Torch {
+    fn describe(&self) -> str {
+        "A torch"
+    }
+}
+
+let coins = 25;
+print(coins.describe()); // 25 coins
+let rewards: [dyn Describe] = [coins, torch];
+for reward in rewards {
+    print(reward.describe()); // 25 coins, A torch
+}
+
+// The trait can have type parameters. A type can have it several times.
+trait Convert<T> {
+    fn convert(&self) -> T;
+}
+
+impl Convert<str> for Torch {
+    fn convert(&self) -> str {
+        "torch"
+    }
+}
+
+impl Convert<number> for Torch {
+    fn convert(&self) -> number {
+        if self.is_lit { 1 } else { 0 }
+    }
+}
+
+impl Convert<str> for Potion {
+    fn convert(&self) -> str {
+        "potion"
+    }
+}
+
+let names: [dyn Convert<str>] = [torch, Potion { sips: 1 }];
+for item in names {
+    print(item.convert()); // torch, potion
+}
+let light: dyn Convert<number> = torch;
+print(light.convert()); // 0
+
+// ERRORS
+// let bag: [Box<dyn Usable>] = [];    error: Box doesn't exist, write `[dyn Usable]`
+// let bag = [Potion { sips: 3 }, Torch { is_lit: false }];    error: two different types in one list, write `let bag: [dyn Usable]`
+// let bag: [impl Usable] = [];        error: `impl Usable` is only for parameters and return values, write `[dyn Usable]`
+// let both: dyn Usable + Describe = torch;    error: `dyn` takes one trait
+// let names: [dyn Convert<number>] = [Potion { sips: 1 }];    error: Potion doesn't have the trait Convert<number>
+// inspect(&5);                        error: number doesn't have the trait Usable
+// remote.fire_server(held)            error: `dyn` can't go through RemoteEvents, the metatable is lost
+// held.is_lit                         error: `dyn Usable` only has the functions of Usable
+
+/*
+type dyn_Usable = {
+    Usable_label: (self: any) -> string,
+    Usable_use_once: (self: any) -> (),
+}
+
+type Potion = { sips: number }
+type Torch = { is_lit: boolean }
+
+local Potion = {}
+Potion.__index = Potion
+
+function Potion.Usable_label(self: Potion): string
+    return `Potion with {self.sips} sips`
+end
+
+function Potion.Usable_use_once(self: Potion)
+    self.sips -= 1
+end
+
+local Torch = {}
+Torch.__index = Torch
+
+function Torch.Usable_label(self: Torch): string
+    return if self.is_lit then "Torch, lit" else "Torch, dark"
+end
+
+function Torch.Usable_use_once(self: Torch)
+    self.is_lit = not self.is_lit
+end
+
+local bag: { dyn_Usable } = {
+    setmetatable({ sips = 3 }, Potion) :: any,
+    setmetatable({ is_lit = false }, Torch) :: any,
+}
+
+for _, item in bag do
+    print(item:Usable_label())
+end
+
+for _, item in bag do
+    item:Usable_use_once()
+    print(item:Usable_label())
+end
+
+local function inspect_Torch(item: Torch)
+    print(`You see: {Torch.Usable_label(item)}`)
+end
+local function inspect_dyn_Usable(item: dyn_Usable)
+    print(`You see: {item:Usable_label()}`)
+end
+local torch: Torch = { is_lit = true }
+inspect_Torch(torch)
+
+for _, item in bag do
+    inspect_dyn_Usable(item)
+end
+
+local held: dyn_Usable = setmetatable(torch, Torch) :: any
+held:Usable_use_once()
+print(torch.is_lit)
+print(torch == held :: any)
+
+type dyn_Describe = {
+    Describe_describe: (self: any) -> string,
+}
+
+local number_Describe = {}
+
+function number_Describe.Describe_describe(self: number): string
+    return `{self} coins`
+end
+
+-- A number has no metatable of its own, so dyn puts it in a table with one.
+local dyn_number_Describe = {}
+dyn_number_Describe.__index = dyn_number_Describe
+
+function dyn_number_Describe.Describe_describe(self: { _1: number }): string
+    return number_Describe.Describe_describe(self._1)
+end
+
+function Torch.Describe_describe(self: Torch): string
+    return "A torch"
+end
+
+local coins = 25
+print(number_Describe.Describe_describe(coins))
+local rewards: { dyn_Describe } = {
+    setmetatable({ _1 = coins }, dyn_number_Describe) :: any,
+    setmetatable(torch, Torch) :: any,
+}
+for _, reward in rewards do
+    print(reward:Describe_describe())
+end
+
+type dyn_Convert_str = {
+    Convert_convert_str: (self: any) -> string,
+}
+type dyn_Convert_number = {
+    Convert_convert_number: (self: any) -> number,
+}
+
+function Torch.Convert_convert_str(self: Torch): string
+    return "torch"
+end
+
+function Torch.Convert_convert_number(self: Torch): number
+    return if self.is_lit then 1 else 0
+end
+
+function Potion.Convert_convert_str(self: Potion): string
+    return "potion"
+end
+
+local names: { dyn_Convert_str } = {
+    setmetatable(torch, Torch) :: any,
+    setmetatable({ sips = 1 }, Potion) :: any,
+}
+for _, item in names do
+    print(item:Convert_convert_str())
+end
+local light: dyn_Convert_number = setmetatable(torch, Torch) :: any
+print(light:Convert_convert_number())
+*/

@@ -1,0 +1,81 @@
+// COMMENTS
+// The Luau this becomes is in the block comment at the bottom.
+
+// Two slashes start a comment. The compiler skips it.
+let coins = 10; // It can also follow code on the same line.
+print(coins); // 10
+
+// Good comments say why, not what.
+// Bad:  add 5 to health
+// Good: a small bonus, so new players survive the first wave
+let health = 100 + 5;
+print(health); // 105
+
+/// Three slashes document the item right below: a function, struct, field or const.
+/// Editors show this text when you point at the name.
+///
+/// An empty line starts a new paragraph.
+fn heal(health: number, amount: number) -> number {
+    health + amount
+}
+print(heal(50, 25)); // 75
+
+/// A player in the match.
+struct Agent {
+    /// The name above the player's head.
+    name: str,
+    /// Goes from 0 to 100.
+    health: number,
+}
+let agent = Agent { name: "Ellen", health: 100 };
+print(agent.name); // Ellen
+
+/// The most coins a player can carry.
+const MAX_COINS: number = 500;
+print(MAX_COINS); // 500
+
+// A // inside a str is just text.
+print("https://roblox.com"); // https://roblox.com
+
+// ERRORS
+// -- a comment        error: `--` is Luau, write `//`
+// # a comment         error: write `//`
+// /// text with nothing below it    error: `///` needs an item below, write `//`
+
+/*
+-- Two slashes start a comment. The compiler skips it.
+local coins = 10 -- It can also follow code on the same line.
+print(coins)
+
+-- Good comments say why, not what.
+-- Bad:  add 5 to health
+-- Good: a small bonus, so new players survive the first wave
+local health = 100 + 5
+print(health)
+
+--- Three slashes document the item right below: a function, struct, field or const.
+--- Editors show this text when you point at the name.
+---
+--- An empty line starts a new paragraph.
+local function heal(health: number, amount: number): number
+    return health + amount
+end
+print(heal(50, 25))
+
+--- A player in the match.
+type Agent = {
+    --- The name above the player's head.
+    name: string,
+    --- Goes from 0 to 100.
+    health: number,
+}
+local agent: Agent = { name = "Ellen", health = 100 }
+print(agent.name)
+
+--- The most coins a player can carry.
+local MAX_COINS: number = 500
+print(MAX_COINS)
+
+-- A // inside a str is just text.
+print("https://roblox.com")
+*/

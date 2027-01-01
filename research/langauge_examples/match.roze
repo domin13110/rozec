@@ -1,0 +1,136 @@
+// MATCH
+// The Luau this becomes is in the block comment at the bottom.
+
+enum Door {
+    Open,
+    Closed,
+    Locked(str),
+}
+
+// match picks the first case that fits. Every case has to be handled.
+fn try_door(door: Door) {
+    match door {
+        Door::Open => print("Walk in"),
+        Door::Closed => print("Push it"),
+        Door::Locked(key) => print(`Needs the {key}`),
+    }
+}
+try_door(Door::Open);               // prints Walk in
+try_door(Door::Closed);             // prints Push it
+try_door(Door::Locked("Gold Key")); // prints Needs the Gold Key
+
+// match gives a value, so it can fill a variable.
+let level = 12;
+let rank = match level {
+    1 => "Beginner",
+    2..=9 => "Fighter",
+    10 | 11 | 12 => "Master",
+    _ => "Legend",
+};
+print(rank); // Master
+
+// A number can be anything, so `_` handles all the cases that are left.
+fn item_price(item: str) -> number {
+    match item {
+        "Sword" => 100,
+        "Potion" => 20,
+        _ => 0,
+    }
+}
+print(item_price("Potion")); // 20
+print(item_price("Rock"));   // 0
+
+// Option has two cases: Some and None.
+fn show_pet(pet: Option<str>) {
+    match pet {
+        Some(name) => print(`Pet: {name}`),
+        None => print("No pet"),
+    }
+}
+show_pet(Some("Rex")); // prints Pet: Rex
+show_pet(None);        // prints No pet
+
+// Result has two cases: Ok and Err.
+fn show_save(result: Result<number, str>) {
+    match result {
+        Ok(coins) => print(`Saved {coins} coins`),
+        Err(message) => print(`Failed: {message}`),
+    }
+}
+show_save(Ok(50));             // prints Saved 50 coins
+show_save(Err("No internet")); // prints Failed: No internet
+
+// ERRORS
+// match door {                     error: Door::Locked is not handled, add it or a `_` case
+//     Door::Open => print("In"),
+//     Door::Closed => print("Out"),
+// }
+// match level {                    error: not every number is handled, add a `_` case
+//     1 => print("One"),
+// }
+
+/*
+type Door = { _tag: "Open" } | { _tag: "Closed" } | { _tag: "Locked", _1: string }
+
+local function try_door(door: Door)
+    if door._tag == "Open" then
+        print("Walk in")
+    elseif door._tag == "Closed" then
+        print("Push it")
+    else
+        local key = door._1
+        print(`Needs the {key}`)
+    end
+end
+try_door({ _tag = "Open" })
+try_door({ _tag = "Closed" })
+try_door({ _tag = "Locked", _1 = "Gold Key" })
+
+local level = 12
+local rank: string
+if level == 1 then
+    rank = "Beginner"
+elseif level >= 2 and level <= 9 then
+    rank = "Fighter"
+elseif level == 10 or level == 11 or level == 12 then
+    rank = "Master"
+else
+    rank = "Legend"
+end
+print(rank)
+
+local function item_price(item: string): number
+    if item == "Sword" then
+        return 100
+    elseif item == "Potion" then
+        return 20
+    else
+        return 0
+    end
+end
+print(item_price("Potion"))
+print(item_price("Rock"))
+
+local function show_pet(pet: string?)
+    if pet ~= nil then
+        local name = pet
+        print(`Pet: {name}`)
+    else
+        print("No pet")
+    end
+end
+show_pet("Rex")
+show_pet(nil)
+
+local function show_save(result: Result<number, string>)
+    if result._tag == "Ok" then
+        local coins = result._value
+        print(`Saved {coins} coins`)
+    else
+        local message = result._value
+        print(`Failed: {message}`)
+    end
+end
+show_save({ _tag = "Ok", _value = 50 })
+show_save({ _tag = "Err", _value = "No internet" })
+*/

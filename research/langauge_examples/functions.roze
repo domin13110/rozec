@@ -1,0 +1,105 @@
+// FUNCTIONS
+// The Luau this becomes is in the block comment at the bottom.
+
+// Parameters and the return value have types.
+// The last expression, without a `;`, is the return value.
+fn add(a: number, b: number) -> number {
+    a + b
+}
+print(add(2, 3)); // 5
+
+// Without `->` the function returns nothing.
+fn greet(name: str) {
+    print(`Hi {name}`);
+}
+greet("Ellen"); // prints Hi Ellen
+
+// `return` leaves early.
+fn damage_after_armor(damage: number, armor: number) -> number {
+    if armor >= damage {
+        return 0;
+    }
+    damage - armor
+}
+print(damage_after_armor(30, 10)); // 20
+print(damage_after_armor(5, 10));  // 0
+
+// Return a tuple to give back more than one value. Tuples start at .1
+fn min_max(a: number, b: number) -> (number, number) {
+    if a < b { (a, b) } else { (b, a) }
+}
+let range = min_max(9, 4);
+print(`{range.1} to {range.2}`); // 4 to 9
+
+// A number is never changed through a parameter. Return the new value.
+fn add_coin(coins: number) -> number {
+    coins + 1
+}
+let mut coins = 10;
+coins = add_coin(coins);
+print(coins); // 11
+
+// A function can take another function. The type is always `fn`.
+fn use_twice(value: number, change: fn(number) -> number) -> number {
+    change(change(value))
+}
+print(use_twice(5, add_coin)); // 7
+
+// A function can be called above the place where it is written.
+// The Luau moves it up.
+print(bonus(5)); // 15
+fn bonus(level: number) -> number {
+    level + 10
+}
+
+// ERRORS
+// fn add(a, b) {}                               error: parameters need a type, write `a: number`
+// fn add(a: number) -> number { a + 1; }        error: nothing is returned, remove the last `;`
+// add(1);                                       error: add takes 2 values, this gives 1
+// fn add_coin(coins: &mut number) {}            error: builtin types cannot be referenced, return the new value
+// fn use_it(change: Fn(number) -> number) {}    error: Fn doesn't exist, write `fn(number) -> number`
+
+/*
+local function bonus(level: number): number
+    return level + 10
+end
+
+local function add(a: number, b: number): number
+    return a + b
+end
+print(add(2, 3))
+
+local function greet(name: string)
+    print(`Hi {name}`)
+end
+greet("Ellen")
+
+local function damage_after_armor(damage: number, armor: number): number
+    if armor >= damage then
+        return 0
+    end
+    return damage - armor
+end
+print(damage_after_armor(30, 10))
+print(damage_after_armor(5, 10))
+
+local function min_max(a: number, b: number): { _1: number, _2: number }
+    return if a < b then { _1 = a, _2 = b } else { _1 = b, _2 = a }
+end
+local range = min_max(9, 4)
+print(`{range._1} to {range._2}`)
+
+local function add_coin(coins: number): number
+    return coins + 1
+end
+local coins = 10
+coins = add_coin(coins)
+print(coins)
+
+local function use_twice(value: number, change: (number) -> number): number
+    return change(change(value))
+end
+print(use_twice(5, add_coin))
+
+print(bonus(5))
+*/

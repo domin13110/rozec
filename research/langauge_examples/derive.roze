@@ -1,0 +1,136 @@
+// DERIVE
+// The Luau this becomes is in the block comment at the bottom.
+
+// derive writes common functions for a struct, so you don't have to.
+// Eq: compare with ==. Clone: .clone(). Copy: `let b = a` makes a copy, and needs Clone.
+#[derive(Eq, Clone, Copy)]
+struct Stats {
+    attack: number,
+    defense: number,
+}
+
+// Copy: changing b leaves a alone.
+let a = Stats { attack: 10, defense: 5 };
+let mut b = a;
+b.attack = 99;
+print(a.attack); // 10
+print(b.attack); // 99
+
+// Eq: == compares every field.
+print(a == b);                                // false
+print(a == Stats { attack: 10, defense: 5 }); // true
+
+// ref_eq() asks if both are the same struct in memory. A copy never is.
+let c = a;
+print(a == c);     // true
+print(a.ref_eq(c)); // false
+
+// Every struct can be printed, without a derive.
+print(a);             // Stats { attack: 10, defense: 5 }
+print(`Got {a:?}`); // Got Stats { attack: 10, defense: 5 }
+
+// A function gets its own copy too.
+fn power_up(mut stats: Stats) -> number {
+    stats.attack += 1;
+    stats.attack
+}
+print(power_up(a)); // 11
+print(a.attack);    // 10
+
+// Without Copy, `let` shares the struct. clone() makes a separate one,
+// including the structs and lists inside.
+#[derive(Eq, Clone)]
+struct Agent {
+    name: str,
+    stats: Stats,
+    items: [str],
+}
+let agent = Agent { name: "Ellen", stats: a, items: ["Sword"] };
+let shared = agent;
+let mut cloned = agent.clone();
+cloned.items.push("Bow");
+cloned.stats.attack = 50;
+print(agent == agent.clone()); // true
+print(agent == cloned);        // false
+print(agent.items.len());    // 1
+print(cloned.items.len());   // 2
+print(agent.stats.attack);   // 10
+print(agent.ref_eq(shared)); // true
+print(agent.ref_eq(cloned)); // false
+
+// ERRORS
+// #[derive(Copy)]                error: Copy needs Clone, write `#[derive(Clone, Copy)]`
+// #[derive(Default)]             error: Default doesn't exist for now
+// a < b                          error: `<` on structs doesn't exist for now
+// #[derive(Clone, Copy)]
+// struct Bag { items: [str] }    error: a list can't be Copy, remove `Copy` and use `.clone()`
+
+/*
+type Stats = { attack: number, defense: number }
+
+local Stats = {}
+
+function Stats.eq(a: Stats, b: Stats): boolean
+    return a.attack == b.attack and a.defense == b.defense
+end
+
+function Stats.debug(self: Stats): string
+    return `Stats \{ attack: {self.attack}, defense: {self.defense} \}`
+end
+
+local a: Stats = { attack = 10, defense = 5 }
+local b = table.clone(a)
+b.attack = 99
+print(a.attack)
+print(b.attack)
+
+print(Stats.eq(a, b))
+print(Stats.eq(a, { attack = 10, defense = 5 }))
+
+local c = table.clone(a)
+print(Stats.eq(a, c))
+print(a == c)
+
+print(Stats.debug(a))
+print(`Got {Stats.debug(a)}`)
+
+local function power_up(stats: Stats): number
+    stats.attack += 1
+    return stats.attack
+end
+print(power_up(table.clone(a)))
+print(a.attack)
+
+type Agent = { name: string, stats: Stats, items: { string } }
+
+local function list_string_eq(a: { string }, b: { string }): boolean
+    if #a ~= #b then
+        return false
+    end
+    for i, item in a do
+        if item ~= b[i] then
+            return false
+        end
+    end
+    return true
+end
+
+local Agent = {}
+
+function Agent.eq(a: Agent, b: Agent): boolean
+    return a.name == b.name and Stats.eq(a.stats, b.stats) and list_string_eq(a.items, b.items)
+end
+
+local agent: Agent = { name = "Ellen", stats = table.clone(a), items = { "Sword" } }
+local shared = agent
+local cloned = std.clone(agent)
+table.insert(cloned.items, "Bow")
+cloned.stats.attack = 50
+print(Agent.eq(agent, std.clone(agent)))
+print(Agent.eq(agent, cloned))
+print(#agent.items)
+print(#cloned.items)
+print(agent.stats.attack)
+print(agent == shared)
+print(agent == cloned)
+*/

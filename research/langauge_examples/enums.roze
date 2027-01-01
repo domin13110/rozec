@@ -1,0 +1,108 @@
+// ENUMS
+// The Luau this becomes is in the block comment at the bottom.
+
+// An enum is one of a fixed set of variants.
+// When no variant has data, the Luau is a plain string.
+enum Rarity {
+    Common,
+    Rare,
+    Legendary,
+}
+
+fn sell_price(rarity: Rarity) -> number {
+    match rarity {
+        Rarity::Common => 5,
+        Rarity::Rare => 50,
+        Rarity::Legendary => 500,
+    }
+}
+print(sell_price(Rarity::Common));    // 5
+print(sell_price(Rarity::Rare));      // 50
+print(sell_price(Rarity::Legendary)); // 500
+
+// Variants can hold data: values in order, or named fields.
+enum Action {
+    Wait,
+    Heal(number),
+    Give(str, number),
+    Move { x: number, y: number },
+}
+
+fn describe(action: Action) -> str {
+    match action {
+        Action::Wait => "Waiting",
+        Action::Heal(amount) => `Healing {amount}`,
+        Action::Give(item, count) => `Giving {count} {item}`,
+        Action::Move { x, y } => `Moving to {x} {y}`,
+    }
+}
+print(describe(Action::Wait));                 // Waiting
+print(describe(Action::Heal(25)));             // Healing 25
+print(describe(Action::Give("Potion", 3)));    // Giving 3 Potion
+print(describe(Action::Move { x: 10, y: 4 })); // Moving to 10 4
+
+// There is no nil. A value that can be missing is an Option: Some(value) or None.
+fn find_price(item: str) -> Option<number> {
+    if item == "Sword" { Some(100) } else { None }
+}
+
+// The compiler makes you handle None before you can use the number.
+print(find_price("Sword").unwrap_or(0)); // 100
+print(find_price("Rock").unwrap_or(0));  // 0
+
+// ERRORS
+// let price: Option<number> = nil;   error: nil doesn't exist, write `None`
+// let price: number = None;          error: None is an Option, write `Option<number>`
+// find_price("Sword") + 5            error: this is an Option<number>, unwrap it first, for example with `.unwrap_or(0)`
+// Rarity::Epic                       error: Rarity has no variant `Epic`
+
+/*
+type Rarity = "Common" | "Rare" | "Legendary"
+
+local function sell_price(rarity: Rarity): number
+    if rarity == "Common" then
+        return 5
+    elseif rarity == "Rare" then
+        return 50
+    else
+        return 500
+    end
+end
+print(sell_price("Common"))
+print(sell_price("Rare"))
+print(sell_price("Legendary"))
+
+type Action =
+    { _tag: "Wait" }
+    | { _tag: "Heal", _1: number }
+    | { _tag: "Give", _1: string, _2: number }
+    | { _tag: "Move", x: number, y: number }
+
+local function describe(action: Action): string
+    if action._tag == "Wait" then
+        return "Waiting"
+    elseif action._tag == "Heal" then
+        local amount = action._1
+        return `Healing {amount}`
+    elseif action._tag == "Give" then
+        local item, count = action._1, action._2
+        return `Giving {count} {item}`
+    else
+        local x, y = action.x, action.y
+        return `Moving to {x} {y}`
+    end
+end
+print(describe({ _tag = "Wait" }))
+print(describe({ _tag = "Heal", _1 = 25 }))
+print(describe({ _tag = "Give", _1 = "Potion", _2 = 3 }))
+print(describe({ _tag = "Move", x = 10, y = 4 }))
+
+local function find_price(item: string): number?
+    return if item == "Sword" then 100 else nil
+end
+
+local sword_price = find_price("Sword")
+print(if sword_price == nil then 0 else sword_price)
+local rock_price = find_price("Rock")
+print(if rock_price == nil then 0 else rock_price)
+*/

@@ -1,0 +1,84 @@
+// WAITING
+// The Luau this becomes is in the block comment at the bottom.
+
+// There is no async and no await. Call one of Roblox's functions that wait,
+// and this script pauses there. The rest of the game keeps running.
+print("Get ready"); // Get ready
+task::wait(1);
+print("Go"); // Go (1 second later)
+
+// Any function can wait. Nothing special is needed in its type.
+fn count_down(from: number) {
+    for i in (1..=from).rev() {
+        print(i);
+        task::wait(1);
+    }
+}
+count_down(3); // prints 3, 2, 1 (one each second)
+
+// task::spawn starts a function without waiting for it to finish.
+task::spawn(|| {
+    task::wait(2);
+    print("Door closes");
+});
+print("Door opens"); // Door opens
+task::wait(3);        // prints Door closes (after 2 of these seconds)
+
+// task::delay runs a function later.
+task::delay(1, || print("Boom"));
+print("Fuse lit"); // Fuse lit
+task::wait(2);      // prints Boom (after 1 of these seconds)
+
+// event.wait() pauses until the event happens, and gives what the event sends.
+let players = game.get_service("Players");
+let player = players.player_added.wait();
+print(`{player.name} joined`); // Ellen joined (when a player called Ellen joins)
+
+// wait_for_child() can come back empty after the time limit, so it gives an Option.
+// Its declaration says so: #[bridge(paste_name = "WaitForChild")]. For no time limit, write None.
+let Some(map) = workspace.wait_for_child("Map", Some(5)) else {
+    panic("The map did not load");
+};
+print(`{map.name} loaded`); // Map loaded
+
+// ERRORS
+// async fn load_map() {}                             error: async doesn't exist, write a normal `fn`
+// load_map().await;                                  error: await doesn't exist, call `load_map()` and it waits by itself
+// workspace.wait_for_child("Map")                    error: write every argument, `wait_for_child("Map", None)`
+// std::thread::sleep(Duration::from_secs(1));        error: threads don't exist, write `task::wait(1)`
+
+
+/*
+print("Get ready")
+task.wait(1)
+print("Go")
+
+local function count_down(from: number)
+    for i = from, 1, -1 do
+        print(i)
+        task.wait(1)
+    end
+end
+count_down(3)
+
+task.spawn(function()
+    task.wait(2)
+    print("Door closes")
+end)
+print("Door opens")
+task.wait(3)
+
+task.delay(1, function() print("Boom") end)
+print("Fuse lit")
+task.wait(2)
+
+local players = game:GetService("Players")
+local player = players.PlayerAdded:Wait()
+print(`{player.Name} joined`)
+
+local map = workspace:WaitForChild("Map", 5)
+if map == nil then
+    error("The map did not load")
+end
+print(`{map.Name} loaded`)
+*/

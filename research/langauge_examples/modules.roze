@@ -1,0 +1,165 @@
+// MODULES
+// The Luau this becomes is in the block comment at the bottom.
+
+// This topic needs several files, so each part below is its own file:
+//
+// ReplicatedStorage
+//     Currency          (ModuleScript)
+//     ItemShop          (ModuleScript)
+//         Prices        (ModuleScript, inside ItemShop)
+//     IncrementCounter  (ModuleScript written in Luau, returns one function)
+// ServerScriptService
+//     Main              (Script)
+
+// FILE: ReplicatedStorage/Currency
+// pub makes an item usable from other files.
+pub const SYMBOL: str = "coins";
+
+pub fn format_coins(amount: number) -> str {
+    `{amount} {SYMBOL}`
+}
+
+// FILE: ReplicatedStorage/ItemShop/Prices
+// super:: is next to this file, inside ItemShop.
+// super::super:: is one level up, next to ItemShop.
+use super::super::currency::format_coins;
+
+pub fn price_of(item: str) -> number {
+    if item == "Sword" { 100 } else { 20 }
+}
+
+pub fn price_tag(item: str) -> str {
+    `{item}: {format_coins(price_of(item))}`
+}
+
+// FILE: ReplicatedStorage/ItemShop
+// self:: is inside this file. super:: is next to it.
+use self::prices::price_of;
+use super::currency::format_coins;
+
+// pub use passes an item on, so others can get it from ItemShop.
+pub use self::prices::price_tag;
+
+pub struct Order {
+    pub item: str,
+    pub count: number,
+}
+
+// The functions of a struct come along with it.
+impl Order {
+    pub fn is_big(&self) -> bool {
+        self.count >= 10
+    }
+}
+
+// Without pub, only this file can use it.
+fn total(order: &Order) -> number {
+    price_of(order.item) * order.count
+}
+
+pub fn receipt(order: &Order) -> str {
+    `{order.count} {order.item} for {format_coins(total(order))}`
+}
+
+// FILE: ServerScriptService/Main
+// crate:: is the whole game, starting with the service. Names are snake_case.
+use crate::replicated_storage::item_shop::{Order, price_tag, receipt};
+
+// `as` gives an item another name here.
+use crate::replicated_storage::currency::SYMBOL as COIN_NAME;
+
+// A Luau module that returns one value, instead of a table with items.
+use crate::replicated_storage::increment_counter::default_value as increment_counter;
+
+let order = Order { item: "Potion", count: 3 };
+print(receipt(&order));     // 3 Potion for 60 coins
+print(order.is_big());      // false
+print(price_tag("Sword"));  // Sword: 100 coins
+print(COIN_NAME);           // coins
+print(increment_counter()); // 1
+print(increment_counter()); // 2
+
+// ERRORS
+// mod currency;                                               error: `mod` is not needed, only write `use`
+// pub let mut sold = 0;                                       error: a `pub` value can't be `mut`, use a function that returns it
+// use crate::replicated_storage::item_shop::total;            error: total is not `pub`
+// order.price                                                 error: Order has no field `price`
+// Order { item: "Bow" } when `count` is not `pub`             error: `count` is private to ItemShop
+// use crate::replicated_storage::item_shops::receipt;         error: no module matches `item_shops`
+// use crate::server_script_service::main::order;              error: Main is a Script, only ModuleScripts can be used
+// use crate::replicated_storage::item_shop::receipt;          error inside Currency: ItemShop already uses Currency, two modules can't `use` each other
+// use crate::server_storage::secrets::KEY;                    error in a LocalScript: clients can't use ServerStorage
+
+/*
+-- FILE: ReplicatedStorage/Currency
+local currency = {}
+currency.SYMBOL = "coins"
+
+function currency.format_coins(amount: number): string
+    return `{amount} {currency.SYMBOL}`
+end
+
+return currency
+
+-- FILE: ReplicatedStorage/ItemShop/Prices
+local currency = require("../Currency")
+local format_coins = currency.format_coins
+
+local prices = {}
+
+function prices.price_of(item: string): number
+    return if item == "Sword" then 100 else 20
+end
+
+function prices.price_tag(item: string): string
+    return `{item}: {format_coins(prices.price_of(item))}`
+end
+
+return prices
+
+-- FILE: ReplicatedStorage/ItemShop
+local prices = require("@self/Prices")
+local price_of = prices.price_of
+local currency = require("./Currency")
+local format_coins = currency.format_coins
+
+export type Order = { item: string, count: number }
+
+local item_shop = {}
+item_shop.price_tag = prices.price_tag
+
+local Order = {}
+item_shop.Order = Order
+
+function Order.is_big(self: Order): boolean
+    return self.count >= 10
+end
+
+local function total(order: Order): number
+    return price_of(order.item) * order.count
+end
+
+function item_shop.receipt(order: Order): string
+    return `{order.count} {order.item} for {format_coins(total(order))}`
+end
+
+return item_shop
+
+-- FILE: ServerScriptService/Main
+local item_shop = require("@game/ReplicatedStorage/ItemShop")
+type Order = item_shop.Order
+local Order = item_shop.Order
+local price_tag = item_shop.price_tag
+local receipt = item_shop.receipt
+local currency = require("@game/ReplicatedStorage/Currency")
+local COIN_NAME = currency.SYMBOL
+local increment_counter = require("@game/ReplicatedStorage/IncrementCounter")
+
+local order: Order = { item = "Potion", count = 3 }
+print(receipt(order))
+print(Order.is_big(order))
+print(price_tag("Sword"))
+print(COIN_NAME)
+print(increment_counter())
+print(increment_counter())
+*/

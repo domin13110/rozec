@@ -1,0 +1,153 @@
+// CLOSURES
+// The Luau this becomes is in the block comment at the bottom.
+
+// A closure is a function without a name. Parameters go between | |.
+let double = |n: number| n * 2;
+print(double(5)); // 10
+
+// More than one line needs { }.
+let describe = |name: str, health: number| {
+    let state = if health > 0 { "up" } else { "down" };
+    `{name} is {state}`
+};
+print(describe("Ellen", 50)); // Ellen is up
+
+// A closure can use the variables around it. To change one, it needs `let mut`.
+let mut coins = 0;
+let mut add_coins = |amount: number| coins += amount;
+add_coins(10);
+add_coins(5);
+print(coins); // 15
+
+// Changing a table from outside, such as a parameter, needs `let mut` as well.
+fn collect_twice(bag: &mut [str]) {
+    let mut collect = |item: str| bag.push(item);
+    collect("Coin");
+    collect("Gem");
+}
+let mut bag: [str] = [];
+collect_twice(&mut bag);
+print(bag.len()); // 2
+
+// move copies numbers, strs, bools and Copy structs when the closure is made.
+// Everything else stays shared.
+let mut level = 1;
+let shared = || level;
+let copied = move || level;
+level = 9;
+print(shared()); // 9
+print(copied()); // 1
+
+// The type of every closure is fn(...) -> ...
+fn run_twice(action: fn(number)) {
+    action(1);
+    action(2);
+}
+run_twice(|round| print(`Round {round}`)); // prints Round 1, Round 2
+
+// A function can return a closure. Each one keeps its own count.
+fn make_counter() -> fn() -> number {
+    let mut count = 0;
+    move || {
+        count += 1;
+        count
+    }
+}
+// They change count, so they need `let mut` too.
+let mut first = make_counter();
+let mut second = make_counter();
+first();
+print(first());  // 2
+print(second()); // 1
+
+// Roblox names are snake_case, and None is for an argument you leave out.
+// Connected to a Roblox event: this runs each time something touches the part.
+// When a part named "Ball" touches it, it prints: Ball touched it 1 times
+let mut part = Instance::new("Part", None);
+part.parent = workspace;
+let mut touches = 0;
+let connection = part.touched.connect(|hit| {
+    touches += 1;
+    print(`{hit.name} touched it {touches} times`);
+});
+
+// disconnect() stops it. Here that happens when the part is destroyed.
+part.destroying.connect(|| connection.disconnect());
+
+// ERRORS
+// let double: Fn(number) -> number = |n| n * 2;    error: Fn doesn't exist, write `fn(number) -> number`
+// let add = |n: number| coins += n;                error: this closure changes coins, write `let mut add`
+// Instance::new("Part")                            error: write every argument, `Instance::new("Part", None)`
+// double("5");                                     error: "5" is a str, double takes a number
+// fn run(action: &fn()) {}                         error: builtin types cannot be referenced, write `fn()`
+
+
+/*
+local double = function(n: number): number
+    return n * 2
+end
+print(double(5))
+
+local describe = function(name: string, health: number): string
+    local state = if health > 0 then "up" else "down"
+    return `{name} is {state}`
+end
+print(describe("Ellen", 50))
+
+local coins = 0
+local add_coins = function(amount: number)
+    coins += amount
+end
+add_coins(10)
+add_coins(5)
+print(coins)
+
+local function collect_twice(bag: { string })
+    local collect = function(item: string)
+        table.insert(bag, item)
+    end
+    collect("Coin")
+    collect("Gem")
+end
+local bag: { string } = {}
+collect_twice(bag)
+print(#bag)
+
+local level = 1
+local shared = function() return level end
+local level_copy = level
+local copied = function() return level_copy end
+level = 9
+print(shared())
+print(copied())
+
+local function run_twice(action: (number) -> ())
+    action(1)
+    action(2)
+end
+run_twice(function(round) print(`Round {round}`) end)
+
+local function make_counter(): () -> number
+    local count = 0
+    local count_copy = count
+    return function()
+        count_copy += 1
+        return count_copy
+    end
+end
+local first = make_counter()
+local second = make_counter()
+first()
+print(first())
+print(second())
+
+local part = Instance.new("Part")
+part.Parent = workspace
+local touches = 0
+local connection = part.Touched:Connect(function(hit)
+    touches += 1
+    print(`{hit.Name} touched it {touches} times`)
+end)
+
+part.Destroying:Connect(function() connection:Disconnect() end)
+*/

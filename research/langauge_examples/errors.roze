@@ -1,0 +1,195 @@
+// ERRORS
+// The Luau this becomes is in the block comment at the bottom.
+
+// A small struct that says what went wrong.
+struct ShopErr(str);
+
+// Result is either Ok(value) or Err(error).
+fn price_of(item: str) -> Result<number, ShopErr> {
+    if item == "Sword" {
+        return Ok(100);
+    }
+    Err(ShopErr(`No item called {item}`))
+}
+
+// `?` gives the value, or returns the Err from this function right away.
+fn buy(item: str, coins: number) -> Result<number, ShopErr> {
+    let price = price_of(item)?;
+    if coins < price {
+        return Err(ShopErr("Not enough coins"));
+    }
+    Ok(coins - price)
+}
+
+// When the error types differ, `?` converts with From.
+struct SaveErr(str);
+
+impl From<ShopErr> for SaveErr {
+    fn from(err: ShopErr) -> SaveErr {
+        SaveErr(`Not saved: {err.1}`)
+    }
+}
+
+fn buy_and_save(item: str) -> Result<number, SaveErr> {
+    let left = buy(item, 150)?;
+    Ok(left)
+}
+match buy_and_save("Rock") {
+    Ok(left) => print(left),
+    Err(err) => print(err.1), // Not saved: No item called Rock
+}
+
+// match handles both cases. The text inside ShopErr is .1
+fn show(result: Result<number, ShopErr>) {
+    match result {
+        Ok(left) => print(`{left} coins left`),
+        Err(err) => print(err.1),
+    }
+}
+show(buy("Sword", 150)); // prints 50 coins left
+show(buy("Sword", 30));  // prints Not enough coins
+show(buy("Rock", 150));  // prints No item called Rock
+
+// When the reason doesn't matter: unwrap_or() gives a fallback,
+// ok() turns the Result into an Option.
+print(price_of("Rock").unwrap_or(0));             // 0
+print(price_of("Sword").ok().unwrap_or(0));       // 100
+
+// `?` also works on an Option, in a function that returns an Option.
+fn first_name_length(names: [str]) -> Option<number> {
+    let name = names.first()?;
+    Some(name.len())
+}
+print(first_name_length(["Ellen"]).unwrap_or(0)); // 5
+print(first_name_length([]).unwrap_or(0));        // 0
+
+// panic stops the script with an error. It is a normal function, without `!`.
+// Use it for mistakes in the code, and Result for things that can go wrong in a game.
+fn set_volume(volume: number) {
+    if volume < 0 || volume > 1 {
+        panic(`Volume must be 0 to 1, got {volume}`);
+    }
+    print(`Volume is {volume}`);
+}
+set_volume(0.5); // prints Volume is 0.5
+
+// pcall catches a panic and gives a Result with the message.
+// Use it around Roblox functions that can fail, such as DataStores.
+let loaded = pcall(|| 25);
+print(loaded.unwrap_or(0)); // 25
+let failed = pcall(|| first_price([]));
+print(failed.unwrap_or(0)); // 0
+
+fn first_price(prices: [number]) -> number {
+    if prices.len() == 0 {
+        panic("No prices");
+    }
+    prices[1]
+}
+
+// ERRORS
+// panic!("Oops");                  error: no macros yet, write `panic("Oops")`
+// let price: number = price_of("Sword");    error: this is a Result, use `?`, `match` or `.unwrap_or(0)`
+// fn total() -> number {
+//     price_of("Sword")?           error: `?` needs a function that returns a Result
+// }
+// a `?` from ShopErr to another type without `impl From`    error: write `impl From<ShopErr> for ...`
+// set_volume(5);                   stops while running: Volume must be 0 to 1, got 5
+
+/*
+type ShopErr = { _1: string }
+
+local function first_price(prices: { number }): number
+    if #prices == 0 then
+        error("No prices")
+    end
+    return std.unwrap(prices[1])
+end
+
+local function price_of(item: string): Result<number, ShopErr>
+    if item == "Sword" then
+        return { _tag = "Ok", _value = 100 }
+    end
+    return { _tag = "Err", _value = { _1 = `No item called {item}` } }
+end
+
+local function buy(item: string, coins: number): Result<number, ShopErr>
+    local price_result = price_of(item)
+    if price_result._tag == "Err" then
+        return price_result
+    end
+    local price = price_result._value
+    if coins < price then
+        return { _tag = "Err", _value = { _1 = "Not enough coins" } }
+    end
+    return { _tag = "Ok", _value = coins - price }
+end
+
+type SaveErr = { _1: string }
+
+local SaveErr = {}
+
+function SaveErr.From_from(err: ShopErr): SaveErr
+    return { _1 = `Not saved: {err._1}` }
+end
+
+local function buy_and_save(item: string): Result<number, SaveErr>
+    local left_result = buy(item, 150)
+    if left_result._tag == "Err" then
+        return { _tag = "Err", _value = SaveErr.From_from(left_result._value) }
+    end
+    local left = left_result._value
+    return { _tag = "Ok", _value = left }
+end
+local saved = buy_and_save("Rock")
+if saved._tag == "Ok" then
+    local left = saved._value
+    print(left)
+else
+    local err = saved._value
+    print(err._1)
+end
+
+local function show(result: Result<number, ShopErr>)
+    if result._tag == "Ok" then
+        local left = result._value
+        print(`{left} coins left`)
+    else
+        local err = result._value
+        print(err._1)
+    end
+end
+show(buy("Sword", 150))
+show(buy("Sword", 30))
+show(buy("Rock", 150))
+
+local rock_price = price_of("Rock")
+print(if rock_price._tag == "Err" then 0 else rock_price._value)
+local sword_price = std.result_ok(price_of("Sword"))
+print(if sword_price == nil then 0 else sword_price)
+
+local function first_name_length(names: { string }): number?
+    local name: string? = names[1]
+    if name == nil then
+        return nil
+    end
+    return #name
+end
+local ellen_length = first_name_length({ "Ellen" })
+print(if ellen_length == nil then 0 else ellen_length)
+local empty_length = first_name_length({})
+print(if empty_length == nil then 0 else empty_length)
+
+local function set_volume(volume: number)
+    if volume < 0 or volume > 1 then
+        error(`Volume must be 0 to 1, got {volume}`)
+    end
+    print(`Volume is {volume}`)
+end
+set_volume(0.5)
+
+local loaded = std.pcall(function() return 25 end)
+print(if loaded._tag == "Err" then 0 else loaded._value)
+local failed = std.pcall(function() return first_price({}) end)
+print(if failed._tag == "Err" then 0 else failed._value)
+*/

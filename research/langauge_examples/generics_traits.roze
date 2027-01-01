@@ -1,0 +1,233 @@
+// GENERICS AND TRAITS
+// The Luau this becomes is in the block comment at the bottom.
+
+// <T> means "any type". The compiler works out which one.
+fn first_or<T>(list: [T], fallback: T) -> T {
+    list.first().unwrap_or(fallback)
+}
+print(first_or(["Sword", "Bow"], "Nothing")); // Sword
+print(first_or([], 10));                      // 10
+
+// T can be an Option too. The first item exists here, and it is None.
+print(first_or([None, Some("Bow")], Some("Axe")).unwrap_or("Nothing")); // Nothing
+
+// A struct can be generic too.
+struct Stack<T> {
+    item: T,
+    count: number,
+}
+
+impl<T> Stack<T> {
+    fn new(item: T) -> Stack<T> {
+        Stack { item, count: 1 }
+    }
+
+    fn add(&mut self, amount: number) {
+        self.count += amount;
+    }
+}
+
+let mut potions = Stack::new("Potion");
+potions.add(4);
+print(`{potions.count} {potions.item}`); // 5 Potion
+
+// A trait is a list of functions that a type promises to have.
+trait Describe {
+    fn describe(&self) -> str;
+
+    // A default: types get this one unless they write their own.
+    fn shout(&self) -> str {
+        `{self.describe()}!`
+    }
+}
+
+struct Sword {
+    damage: number,
+}
+
+struct Pet {
+    name: str,
+}
+
+impl Describe for Sword {
+    fn describe(&self) -> str {
+        `Sword with {self.damage} damage`
+    }
+}
+
+impl Describe for Pet {
+    fn describe(&self) -> str {
+        `Pet called {self.name}`
+    }
+
+    fn shout(&self) -> str {
+        `{self.name} barks`
+    }
+}
+
+let sword = Sword { damage: 30 };
+let pet = Pet { name: "Rex" };
+print(sword.describe()); // Sword with 30 damage
+print(sword.shout());    // Sword with 30 damage!
+print(pet.shout());      // Rex barks
+
+// <T: Describe> means "any type that has the Describe trait".
+// The Luau has one copy of show for each type, because each calls another function.
+fn show<T: Describe>(item: &T) {
+    print(`Look: {item.describe()}`);
+}
+show(&sword); // prints Look: Sword with 30 damage
+show(&pet);   // prints Look: Pet called Rex
+
+// `impl Describe` is the short way to write the same thing.
+fn greet(item: &impl Describe) {
+    print(`Hello, {item.shout()}`);
+}
+greet(&pet); // prints Hello, Rex barks
+
+// Two traits can have a function with the same name.
+trait Label {
+    fn describe(&self) -> str;
+}
+
+struct Bow {
+    range: number,
+}
+
+impl Describe for Bow {
+    fn describe(&self) -> str {
+        `Bow with {self.range} range`
+    }
+}
+
+impl Label for Bow {
+    fn describe(&self) -> str {
+        "BOW"
+    }
+}
+
+// Then the trait goes in front, to say which one you mean.
+let bow = Bow { range: 50 };
+print(Label::describe(&bow));    // BOW
+print(Describe::describe(&bow)); // Bow with 50 range
+
+// `+` asks for several traits at once. After `&` it needs brackets, like in Rust.
+fn show_both(item: &(impl Describe + Label)) {
+    print(`{Label::describe(item)}: {item.shout()}`);
+}
+show_both(&bow); // prints BOW: Bow with 50 range!
+
+// ERRORS
+// show(&potions);                       error: Stack<str> doesn't have the trait Describe
+// impl Describe for Sword {}            error: the function `describe` is missing
+// fn show<T>(item: &T) {
+//     print(item.describe());           error: T may not have `describe`, write `<T: Describe>`
+// }
+// show_both(&pet);                      error: Pet doesn't have the trait Label
+// bow.describe()                        error: Describe and Label both have `describe`, write `Label::describe(&bow)`
+// let item: impl Describe = sword;      error: `impl Describe` is only for parameters and return values, remove the type
+
+/*
+local function first_or<T>(list: { T }, fallback: T): T
+    local first: T? = list[1]
+    return if first == nil then fallback else first
+end
+print(first_or({ "Sword", "Bow" }, "Nothing"))
+print(first_or({}, 10))
+
+-- The copy for Option<str>, which knows about SOME_NONE.
+local function first_or_Option_str(list: { string }, fallback: string?): string?
+    local first: string? = list[1]
+    if first == nil then
+        return fallback
+    end
+    return if first == std.SOME_NONE then nil else first
+end
+local first_option = first_or_Option_str({ std.SOME_NONE, "Bow" }, "Axe")
+print(if first_option == nil then "Nothing" else first_option)
+
+type Stack<T> = { item: T, count: number }
+
+local Stack = {}
+
+function Stack.new<T>(item: T): Stack<T>
+    return { item = item, count = 1 }
+end
+
+function Stack.add<T>(self: Stack<T>, amount: number)
+    self.count += amount
+end
+
+local potions = Stack.new("Potion")
+Stack.add(potions, 4)
+print(`{potions.count} {potions.item}`)
+
+type Sword = { damage: number }
+type Pet = { name: string }
+
+local Sword = {}
+
+function Sword.Describe_describe(self: Sword): string
+    return `Sword with {self.damage} damage`
+end
+
+-- The default, copied from the trait.
+function Sword.Describe_shout(self: Sword): string
+    return `{Sword.Describe_describe(self)}!`
+end
+
+local Pet = {}
+
+function Pet.Describe_describe(self: Pet): string
+    return `Pet called {self.name}`
+end
+
+function Pet.Describe_shout(self: Pet): string
+    return `{self.name} barks`
+end
+
+local sword: Sword = { damage = 30 }
+local pet: Pet = { name = "Rex" }
+print(Sword.Describe_describe(sword))
+print(Sword.Describe_shout(sword))
+print(Pet.Describe_shout(pet))
+
+local function show_Sword(item: Sword)
+    print(`Look: {Sword.Describe_describe(item)}`)
+end
+local function show_Pet(item: Pet)
+    print(`Look: {Pet.Describe_describe(item)}`)
+end
+show_Sword(sword)
+show_Pet(pet)
+
+local function greet_Pet(item: Pet)
+    print(`Hello, {Pet.Describe_shout(item)}`)
+end
+greet_Pet(pet)
+
+type Bow = { range: number }
+
+local Bow = {}
+
+function Bow.Describe_describe(self: Bow): string
+    return `Bow with {self.range} range`
+end
+
+function Bow.Describe_shout(self: Bow): string
+    return `{Bow.Describe_describe(self)}!`
+end
+
+function Bow.Label_describe(self: Bow): string
+    return "BOW"
+end
+
+local bow: Bow = { range = 50 }
+print(Bow.Label_describe(bow))
+print(Bow.Describe_describe(bow))
+
+local function show_both_Bow(item: Bow)
+    print(`{Bow.Label_describe(item)}: {Bow.Describe_shout(item)}`)
+end
+show_both_Bow(bow)
+*/

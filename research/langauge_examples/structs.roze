@@ -1,0 +1,112 @@
+// STRUCTS
+// The Luau this becomes is in the block comment at the bottom.
+
+// A struct groups named fields.
+struct Agent {
+    name: str,
+    health: number,
+}
+
+// impl holds the functions that belong to the struct.
+impl Agent {
+    // No self: called on the type, as Agent::new(...).
+    fn new(name: str) -> Agent {
+        Agent { name, health: 100 }
+    }
+
+    // &self reads the struct.
+    fn is_alive(&self) -> bool {
+        self.health > 0
+    }
+
+    // &mut self can change the struct.
+    fn take_damage(&mut self, amount: number) {
+        self.health -= amount;
+    }
+
+    // self takes the struct by value. Nothing is moved, so it can still be used after.
+    fn describe(self) -> str {
+        `{self.name} has {self.health} health`
+    }
+}
+
+let mut agent = Agent::new("Ellen");
+agent.take_damage(30);
+print(agent.health);     // 70
+print(agent.is_alive()); // true
+print(agent.describe()); // Ellen has 70 health
+print(agent.name);       // Ellen
+
+// Without Copy, both names are the same struct. Nothing is moved.
+let mut same_agent = agent;
+same_agent.health = 10;
+print(agent.health); // 10
+
+// A function can change a struct through &mut.
+fn heal(target: &mut Agent) {
+    target.health = 100;
+}
+heal(&mut agent);
+print(agent.health); // 100
+
+// *target = ... overwrites every field of the same struct.
+fn replace(target: &mut Agent) {
+    *target = Agent { name: "Bob", health: 50 };
+}
+replace(&mut agent);
+print(agent.describe());      // Bob has 50 health
+print(same_agent.describe()); // Bob has 50 health
+
+// ERRORS
+// Agent { name: "Bob" }           error: the field `health` is missing
+// agent.mana                      error: Agent has no field `mana`
+// agent == same_agent             error: Agent needs `#[derive(Eq)]`. For "the same struct in memory" write `agent.ref_eq(same_agent)`
+// let bob = Agent::new("Bob");
+// bob.take_damage(5);             error: bob can't change, write `let mut bob`
+// let mut same_bob = bob;         error: changing same_bob would change bob, write `let mut bob` or `bob.clone()`
+
+/*
+type Agent = { name: string, health: number }
+
+local Agent = {}
+
+function Agent.new(name: string): Agent
+    return { name = name, health = 100 }
+end
+
+function Agent.is_alive(self: Agent): boolean
+    return self.health > 0
+end
+
+function Agent.take_damage(self: Agent, amount: number)
+    self.health -= amount
+end
+
+function Agent.describe(self: Agent): string
+    return `{self.name} has {self.health} health`
+end
+
+local agent = Agent.new("Ellen")
+Agent.take_damage(agent, 30)
+print(agent.health)
+print(Agent.is_alive(agent))
+print(Agent.describe(agent))
+print(agent.name)
+
+local same_agent = agent
+same_agent.health = 10
+print(agent.health)
+
+local function heal(target: Agent)
+    target.health = 100
+end
+heal(agent)
+print(agent.health)
+
+local function replace(target: Agent)
+    target.name, target.health = "Bob", 50
+end
+replace(agent)
+print(Agent.describe(agent))
+print(Agent.describe(same_agent))
+*/

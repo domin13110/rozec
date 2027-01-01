@@ -1,0 +1,73 @@
+// VARIABLES
+// The Luau this becomes is in the block comment at the bottom.
+
+// let gives a value a name. The type is worked out from the value.
+let coins = 10;
+print(coins); // 10
+
+// You can also write the type yourself.
+let player_name: str = "Ellen";
+print(player_name); // Ellen
+
+// A plain let never changes. let mut can.
+let mut health: number = 100;
+health = 80;
+health += 5;
+print(health); // 85
+
+// const is for fixed values. It always needs a type.
+const MAX_HEALTH: number = 100;
+print(MAX_HEALTH - health); // 15
+
+// Shadowing: a second let makes a new variable with the same name.
+// It can even have another type.
+let reward = "Gems";
+print(reward); // Gems
+let reward = 25;
+print(reward); // 25
+
+// Shadowing inside a block ends with the block.
+{
+    let coins = 999;
+    print(coins); // 999
+}
+print(coins); // 10
+
+// end is a normal name in Rust, but a reserved word in Luau.
+let end = 50;
+print(end); // 50
+
+// ERRORS
+// coins = 20;               error: coins can't change, write `let mut coins`
+// const MAX_COINS = 500;    error: const needs a type, write `const MAX_COINS: number = 500`
+// let level: i32 = 5;       error: i32 doesn't exist, write `number`
+
+/*
+local coins = 10
+print(coins)
+
+local player_name: string = "Ellen"
+print(player_name)
+
+local health: number = 100
+health = 80
+health += 5
+print(health)
+
+local MAX_HEALTH: number = 100
+print(MAX_HEALTH - health)
+
+local reward = "Gems"
+print(reward)
+local reward = 25
+print(reward)
+
+do
+    local coins = 999
+    print(coins)
+end
+print(coins)
+
+local end_ = 50
+print(end_)
+*/

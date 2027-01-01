@@ -1,0 +1,100 @@
+// BASIC TYPES
+// The Luau this becomes is in the block comment at the bottom.
+
+// bool: true or false. && is and, || is or, ! is not.
+let has_key: bool = true;
+let is_locked: bool = false;
+print(has_key && !is_locked); // true
+print(!has_key || is_locked); // false
+
+// number: the only number type, for whole numbers and decimals.
+let level: number = 7;
+let speed: number = 16.5;
+print(level + speed); // 23.5
+
+// / keeps the decimals. trunc() drops them.
+print(level / 2);           // 3.5
+print((level / 2).trunc()); // 3
+
+// % follows Rust. lua_mod() is Luau's own version.
+print(-7 % 3);         // -1
+print((-7).lua_mod(3)); // 2
+
+// str: the only text type. Put values inside with backticks.
+let name: str = "Ellen";
+print(`{name} is level {level}`); // Ellen is level 7
+print(name.len()); // 5
+
+// Tuples hold a fixed number of values of any type. They start at .1
+let reward: (str, number) = ("Gems", 25);
+print(reward.1); // Gems
+print(reward.2); // 25
+
+// Take a tuple apart into separate variables.
+let (reward_name, amount) = reward;
+print(`{amount} {reward_name}`); // 25 Gems
+
+// == on tuples compares every value.
+print(reward == ("Gems", 25)); // true
+
+// Type inference: each type below is worked out from the value.
+let is_ready = true;             // bool
+let gems = 5;                    // number
+let title = "Hero";              // str
+let position = (10, 2.5);        // (number, number)
+let is_rich = gems > 100;        // bool
+print(is_ready);                 // true
+print(`{title} at {position.1}`); // Hero at 10
+print(is_rich);                  // false
+
+// ERRORS
+// let level: i32 = 7;          error: i32 doesn't exist, write `number`
+// let name: String = "Ellen";  error: String doesn't exist, write `str`
+// let is_ready: bool = 1;      error: 1 is a number, not a bool
+// reward.0                     error: indexes start at 1
+// reward.3                     error: this tuple only has .1 and .2
+// let grade = 'A';             error: char doesn't exist, write `"A"`
+// level as f32                 error: `as` doesn't exist, write `level.as_f32()`
+
+/*
+local function tuple_string_number_eq(a: { _1: string, _2: number }, b: { _1: string, _2: number }): boolean
+    return a._1 == b._1 and a._2 == b._2
+end
+
+local has_key: boolean = true
+local is_locked: boolean = false
+print(has_key and not is_locked)
+print(not has_key or is_locked)
+
+local level: number = 7
+local speed: number = 16.5
+print(level + speed)
+
+print(level / 2)
+print(std.trunc(level / 2))
+
+print(math.fmod(-7, 3))
+print(-7 % 3)
+
+local name: string = "Ellen"
+print(`{name} is level {level}`)
+print(#name)
+
+local reward: { _1: string, _2: number } = { _1 = "Gems", _2 = 25 }
+print(reward._1)
+print(reward._2)
+
+local reward_name, amount = reward._1, reward._2
+print(`{amount} {reward_name}`)
+
+print(tuple_string_number_eq(reward, { _1 = "Gems", _2 = 25 }))
+
+local is_ready = true
+local gems = 5
+local title = "Hero"
+local position = { _1 = 10, _2 = 2.5 }
+local is_rich = gems > 100
+print(is_ready)
+print(`{title} at {position._1}`)
+print(is_rich)
+*/

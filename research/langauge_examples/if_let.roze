@@ -1,0 +1,96 @@
+// IF LET
+// The Luau this becomes is in the block comment at the bottom.
+
+let items: [str] = ["Sword", "Shield"];
+
+// if let runs the code only when the pattern fits, and names the value inside.
+if let Some(item) = items.get(1) {
+    print(`Found {item}`); // Found Sword
+}
+
+// else runs when it doesn't fit.
+if let Some(item) = items.get(9) {
+    print(`Found {item}`);
+} else {
+    print("Empty slot"); // Empty slot
+}
+
+// It works on any enum. Use it instead of match when only one case matters.
+enum Action {
+    Wait,
+    Heal(number),
+}
+let action = Action::Heal(25);
+if let Action::Heal(amount) = action {
+    print(`Healed {amount}`); // Healed 25
+}
+
+// let...else keeps the value for the rest of the function.
+// The else has to leave: return, break, continue or panic.
+fn equip(items: [str], slot: number) {
+    let Some(item) = items.get(slot) else {
+        print("Nothing to equip");
+        return;
+    };
+    print(`Equipped {item}`);
+}
+equip(items, 2); // prints Equipped Shield
+equip(items, 5); // prints Nothing to equip
+
+// while let repeats until the pattern doesn't fit.
+let mut queue: [str] = ["Ann", "Bob"];
+while let Some(player) = queue.pop() {
+    print(player); // Bob, Ann
+}
+
+// ERRORS
+// let Some(item) = items.get(1);                     error: None is not handled, add `else { return; }`
+// let Some(item) = items.get(1) else { print("x"); };    error: the `else` has to leave, add `return`
+
+/*
+local items: { string } = { "Sword", "Shield" }
+
+do
+    local item: string? = items[1]
+    if item ~= nil then
+        print(`Found {item}`)
+    end
+end
+
+do
+    local item: string? = items[9]
+    if item ~= nil then
+        print(`Found {item}`)
+    else
+        print("Empty slot")
+    end
+end
+
+type Action = { _tag: "Wait" } | { _tag: "Heal", _1: number }
+
+local action: Action = { _tag = "Heal", _1 = 25 }
+if action._tag == "Heal" then
+    local amount = action._1
+    print(`Healed {amount}`)
+end
+
+local function equip(items: { string }, slot: number)
+    local item: string? = items[slot]
+    if item == nil then
+        print("Nothing to equip")
+        return
+    end
+    print(`Equipped {item}`)
+end
+equip(items, 2)
+equip(items, 5)
+
+local queue: { string } = { "Ann", "Bob" }
+while true do
+    local player = table.remove(queue)
+    if player == nil then
+        break
+    end
+    print(player)
+end
+*/

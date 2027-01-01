@@ -1,0 +1,219 @@
+// NOT SUPPORTED
+// The Luau this becomes is in the block comment at the bottom.
+
+// Parts of Rust that Rozette leaves out. Each one has:
+//   RUST      how it looks in Rust
+//   ERROR     what Rozette reports, or "none" when the code is fine
+//   INSTEAD   what to write, as working code
+
+// OWNERSHIP
+// RUST      let b = a;
+//           println!("{}", a.name);    Rust stops here: a was moved into b
+// ERROR     none. Nothing is ever moved, so `a` still works.
+// INSTEAD   just use both. They are the same struct. For a separate one, use .clone()
+#[derive(Clone)]
+struct Agent {
+    name: str,
+    health: number,
+}
+let mut a = Agent { name: "Ellen", health: 100 };
+let b = a;
+let c = a.clone();
+a.health = 40;
+print(b.health); // 40
+print(c.health); // 100
+
+// BORROW CHECKER
+// RUST      let first = &mut a;
+//           let second = &mut a;    Rust stops when first is used again: a is borrowed twice
+//           first.health = 1;
+// ERROR     none. There is no borrow checker.
+// INSTEAD   the same code works. Both change the same struct.
+let first = &mut a;
+let second = &mut a;
+first.health = 70;
+second.health += 5;
+print(a.health); // 75
+
+// LIFETIMES
+// RUST      fn stronger<'a>(x: &'a Agent, y: &'a Agent) -> &'a Agent
+// ERROR     lifetimes don't exist, remove `'a`. Loop labels such as `'search:` are fine
+// INSTEAD   leave them out. Luau keeps a value for as long as something uses it.
+fn stronger(x: &Agent, y: &Agent) -> &Agent {
+    if x.health > y.health { x } else { y }
+}
+print(stronger(&a, &c).health); // 100
+
+// BOX
+// RUST      struct Quest { title: str, next: Option<Box<Quest>> }
+// ERROR     Box doesn't exist, write `Option<Quest>`
+// INSTEAD   a struct can hold its own type directly.
+struct Quest {
+    title: str,
+    next: Option<Quest>,
+}
+let quest = Quest {
+    title: "Find the key",
+    next: Some(Quest { title: "Open the door", next: None }),
+};
+if let Some(next) = quest.next {
+    print(next.title); // Open the door
+}
+
+// RC AND REFCELL
+// RUST      let bank = Rc::new(RefCell::new(Bank { coins: 0 }));
+//           let same_bank = Rc::clone(&bank);
+//           same_bank.borrow_mut().coins += 10;
+// ERROR     Rc doesn't exist, use the value itself (the same for Arc and RefCell)
+// INSTEAD   structs are already shared, and can be changed from every `mut` name.
+struct Bank {
+    coins: number,
+}
+let mut bank = Bank { coins: 0 };
+let mut same_bank = bank;
+same_bank.coins += 10;
+print(bank.coins); // 10
+
+// THREADS
+// RUST      std::thread::spawn(|| println!("Working"));
+// ERROR     threads don't exist, write `task::spawn(...)`
+// INSTEAD   task::spawn. It takes turns with the other code and never runs at the same moment.
+task::spawn(|| print("Working")); // prints Working
+
+// LOCKS
+// RUST      let coins = Mutex::new(0);
+//           *coins.lock().unwrap() += 1;
+// ERROR     Mutex doesn't exist, use `SharedTable::update(shared, key, fn)` between Actors
+// INSTEAD   inside one script nothing needs a lock. Actors do run at the same
+//           time, and share numbers through a SharedTable. Reading gives an Option.
+let mut shared = SharedTable::new();
+shared["coins"] = 5;
+SharedTable::update(shared, "coins", |coins| coins + 1);
+print(shared["coins"].unwrap_or(0)); // 6
+
+// UNSAFE
+// RUST      let pointer = &a as *const Agent;
+//           unsafe { println!("{}", (*pointer).health); }
+// ERROR     unsafe and raw pointers don't exist
+// INSTEAD   use the struct. To check for the same struct in memory, use ref_eq().
+print(a.health);    // 75
+print(a.ref_eq(b)); // true
+print(a.ref_eq(c)); // false
+
+// MACROS
+// RUST      println!("Hi {name}");  vec![1, 2];  panic!("Oops");
+// ERROR     no macros yet, write `print(...)`, `[1, 2]`, `panic("Oops")`
+// INSTEAD   normal functions, lists and backticks.
+let name = "Bob";
+print(`Hi {name}`); // Hi Bob
+let numbers = [1, 2];
+print(numbers.len()); // 2
+
+// RUST      macro_rules! square { ($n:expr) => { $n * $n }; }
+// ERROR     no macros yet, write a function
+// INSTEAD   a function.
+fn square(n: number) -> number {
+    n * n
+}
+print(square(4)); // 16
+
+// NUMBER TYPES
+// RUST      let level: i32 = 7;    let color: u8 = 255;
+// ERROR     i32 doesn't exist, write `number` (the same for u8, f64, usize and the others)
+// INSTEAD   number. It has decimals, so 7 / 2 is 3.5.
+let level: number = 7;
+print(level / 2); // 3.5
+
+// RUST      let color = 300 as u8;
+// ERROR     `as` doesn't exist, write `300.as_u8()`
+// INSTEAD   as_u8() goes around at 256, like Rust's `as`.
+let big: number = 300;
+print(big.as_u8()); // 44
+
+// STRING TYPES
+// RUST      let owned: String = "Ellen".to_string();
+//           fn greet(name: &str) {}
+//           greet(&owned);
+// ERROR     String doesn't exist, write `str`. `&str` cannot be referenced, write `str`
+// INSTEAD   str is the only text type, and needs no `&`.
+let owned: str = "Ellen";
+fn greet(name: str) {
+    print(`Hello {name}`);
+}
+greet(owned); // prints Hello Ellen
+
+/*
+type Agent = { name: string, health: number }
+
+local a: Agent = { name = "Ellen", health = 100 }
+local b = a
+local c = table.clone(a)
+a.health = 40
+print(b.health)
+print(c.health)
+
+local first = a
+local second = a
+first.health = 70
+second.health += 5
+print(a.health)
+
+local function stronger(x: Agent, y: Agent): Agent
+    return if x.health > y.health then x else y
+end
+print(stronger(a, c).health)
+
+type Quest = { title: string, next: Quest? }
+
+local quest: Quest = {
+    title = "Find the key",
+    next = { title = "Open the door", next = nil },
+}
+do
+    local next = quest.next
+    if next ~= nil then
+        print(next.title)
+    end
+end
+
+type Bank = { coins: number }
+
+local bank: Bank = { coins = 0 }
+local same_bank = bank
+same_bank.coins += 10
+print(bank.coins)
+
+task.spawn(function() print("Working") end)
+
+local shared = SharedTable.new()
+shared["coins"] = 5
+SharedTable.update(shared, "coins", function(coins: number) return coins + 1 end)
+local shared_coins = shared["coins"]
+print(if shared_coins == nil then 0 else shared_coins)
+
+print(a.health)
+print(a == b)
+print(a == c)
+
+local name = "Bob"
+print(`Hi {name}`)
+local numbers = { 1, 2 }
+print(#numbers)
+
+local function square(n: number): number
+    return n * n
+end
+print(square(4))
+
+local level: number = 7
+print(level / 2)
+
+local big: number = 300
+print(std.as_u8(big))
+
+local owned: string = "Ellen"
+local function greet(name: string)
+    print(`Hello {name}`)
+end
+greet(owned)
+*/

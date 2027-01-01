@@ -1,0 +1,160 @@
+// PATTERNS
+// The Luau this becomes is in the block comment at the bottom.
+
+struct Agent {
+    name: str,
+    health: number,
+    team: str,
+}
+
+// Take a tuple apart. `_` skips a value.
+let (item, _, price) = ("Sword", "Rare", 100);
+print(`{item} costs {price}`); // Sword costs 100
+
+// Take a struct apart. `..` skips the other fields.
+let agent = Agent { name: "Ellen", health: 30, team: "Red" };
+let Agent { name, health, .. } = agent;
+print(`{name} has {health}`); // Ellen has 30
+
+// Give a field another name.
+let Agent { team: color, .. } = agent;
+print(color); // Red
+
+// It works in a for loop too.
+let rewards: [(str, number)] = [("Coins", 50), ("Gems", 5)];
+for (kind, amount) in rewards {
+    print(`{amount} {kind}`); // 50 Coins, 5 Gems
+}
+
+// A guard is an extra `if` on a case. Cases are tried from top to bottom.
+fn status(agent: &Agent) -> str {
+    match agent {
+        Agent { health: 0, .. } => "Down",
+        Agent { health, .. } if health < 50 => "Hurt",
+        Agent { team: "Red", name, .. } => `{name} of the red team`,
+        _ => "Fine",
+    }
+}
+print(status(&agent)); // Hurt
+print(status(&Agent { name: "Bob", health: 0, team: "Blue" }));  // Down
+print(status(&Agent { name: "Ann", health: 90, team: "Red" }));  // Ann of the red team
+print(status(&Agent { name: "Tom", health: 90, team: "Blue" })); // Fine
+
+// Match two values at once with a tuple.
+fn can_enter(has_ticket: bool, level: number) -> str {
+    match (has_ticket, level) {
+        (true, _) => "Come in",
+        (false, 50..=100) => "VIP, come in",
+        (false, _) => "Buy a ticket",
+    }
+}
+print(can_enter(true, 1));   // Come in
+print(can_enter(false, 60)); // VIP, come in
+print(can_enter(false, 3));  // Buy a ticket
+
+// `name @ pattern` checks the value and also keeps it.
+fn prize(roll: number) -> str {
+    match roll {
+        n @ 1..=5 => `Small prize {n}`,
+        n => `Big prize {n}`,
+    }
+}
+print(prize(3)); // Small prize 3
+print(prize(9)); // Big prize 9
+
+// Match on the length and items of a list.
+fn first_item(items: [str]) -> str {
+    match items {
+        [] => "Empty",
+        [only] => `Only {only}`,
+        [first, ..] => `First is {first}`,
+    }
+}
+print(first_item([]));                  // Empty
+print(first_item(["Sword"]));           // Only Sword
+print(first_item(["Bow", "Arrow"]));    // First is Bow
+
+// ERRORS
+// let (item, price) = ("Sword", "Rare", 100);    error: this tuple has 3 values, the pattern has 2
+// let Agent { name } = agent;                    error: `health` and `team` are missing, add `..`
+// match health {                                 error: a guard doesn't count as handled, add a `_` case
+//     n if n >= 0 => print("Alive"),
+//     n if n < 0 => print("Down"),
+// }
+
+/*
+type Agent = { name: string, health: number, team: string }
+
+local item, price = "Sword", 100
+print(`{item} costs {price}`)
+
+local agent: Agent = { name = "Ellen", health = 30, team = "Red" }
+local name, health = agent.name, agent.health
+print(`{name} has {health}`)
+
+local color = agent.team
+print(color)
+
+local rewards: { { _1: string, _2: number } } = { { _1 = "Coins", _2 = 50 }, { _1 = "Gems", _2 = 5 } }
+for _, reward in rewards do
+    local kind, amount = reward._1, reward._2
+    print(`{amount} {kind}`)
+end
+
+local function status(agent: Agent): string
+    if agent.health == 0 then
+        return "Down"
+    elseif agent.health < 50 then
+        return "Hurt"
+    elseif agent.team == "Red" then
+        local name = agent.name
+        return `{name} of the red team`
+    else
+        return "Fine"
+    end
+end
+print(status(agent))
+print(status({ name = "Bob", health = 0, team = "Blue" }))
+print(status({ name = "Ann", health = 90, team = "Red" }))
+print(status({ name = "Tom", health = 90, team = "Blue" }))
+
+local function can_enter(has_ticket: boolean, level: number): string
+    if has_ticket then
+        return "Come in"
+    elseif level >= 50 and level <= 100 then
+        return "VIP, come in"
+    else
+        return "Buy a ticket"
+    end
+end
+print(can_enter(true, 1))
+print(can_enter(false, 60))
+print(can_enter(false, 3))
+
+local function prize(roll: number): string
+    if roll >= 1 and roll <= 5 then
+        local n = roll
+        return `Small prize {n}`
+    else
+        local n = roll
+        return `Big prize {n}`
+    end
+end
+print(prize(3))
+print(prize(9))
+
+local function first_item(items: { string }): string
+    if #items == 0 then
+        return "Empty"
+    elseif #items == 1 then
+        local only = items[1]
+        return `Only {only}`
+    else
+        local first = items[1]
+        return `First is {first}`
+    end
+end
+print(first_item({}))
+print(first_item({ "Sword" }))
+print(first_item({ "Bow", "Arrow" }))
+*/
