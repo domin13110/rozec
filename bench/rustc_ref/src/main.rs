@@ -1,0 +1,163 @@
+#![feature(rustc_private)]
+extern crate rustc_ast;
+extern crate rustc_driver;
+extern crate rustc_errors;
+extern crate rustc_lexer;
+extern crate rustc_parse;
+extern crate rustc_session;
+extern crate rustc_span;
+
+use rustc_parse::lexer::StripTokens;
+use rustc_session::parse::ParseSess;
+use rustc_span::FileName;
+use std::hint::black_box;
+use std::time::Instant;
+
+#[repr(C)]
+struct MallInfo2 {
+    arena: usize, ordblks: usize, smblks: usize, hblks: usize, hblkhd: usize,
+    usmblks: usize, fsmblks: usize, uordblks: usize, fordblks: usize, keepcost: usize,
+}
+unsafe extern "C" {
+    fn mallinfo2() -> MallInfo2;
+    fn mallopt(param: i32, value: i32) -> i32;
+}
+fn live() -> usize {
+    let m = unsafe { mallinfo2() };
+    m.uordblks + m.hblkhd
+}
+
+fn skip_str(b: &[u8], mut i: usize) -> usize {
+    i += 1;
+    while b[i] != b'"' {
+        i += if b[i] == b'\\' { 2 } else { 1 };
+    }
+    i + 1
+}
+fn skip_tick(b: &[u8], mut i: usize) -> usize {
+    i += 1;
+    while b[i] != b'`' {
+        match b[i] {
+            b'\\' => i += 2,
+            b'{' => i = skip_hole(b, i),
+            _ => i += 1,
+        }
+    }
+    i + 1
+}
+fn skip_hole(b: &[u8], mut i: usize) -> usize {
+    i += 1;
+    while b[i] != b'}' {
+        match b[i] {
+            b'"' => i = skip_str(b, i),
+            b'`' => i = skip_tick(b, i),
+            b'{' => i = skip_hole(b, i),
+            _ => i += 1,
+        }
+    }
+    i + 1
+}
+
+fn to_common(src: &str) -> String {
+    let code = &src[..src.find("\n/*").map_or(src.len(), |p| p + 1)];
+    let b = code.as_bytes();
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < b.len() {
+        let end = if b[i..].starts_with(b"//") {
+            i + b[i..].iter().position(|c| *c == b'\n').unwrap_or(b.len() - i)
+        } else if b[i] == b'"' {
+            skip_str(b, i)
+        } else if b[i] == b'`' {
+            let end = skip_tick(b, i);
+            out.push(b'"');
+            out.extend(b[i + 1..end - 1].iter().map(|c| if matches!(c, b'"' | b'\\' | b'`') { b'_' } else { *c }));
+            out.push(b'"');
+            i = end;
+            continue;
+        } else {
+            i + 1
+        };
+        out.extend_from_slice(&b[i..end]);
+        i = end;
+    }
+    String::from_utf8(out).unwrap()
+}
+
+fn generate(from: &str, to: &str) {
+    let mut paths: Vec<_> = std::fs::read_dir(from).unwrap().map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "roze")).collect();
+    paths.sort();
+    let files: Vec<String> = paths.iter().map(|p| std::fs::read_to_string(p).unwrap().replace("\r\n", "\n")).collect();
+    std::fs::create_dir_all(to).unwrap();
+    let mut real = String::new();
+    while real.len() < 8 << 20 {
+        files.iter().for_each(|f| { real.push_str(f); real.push('\n') });
+    }
+    let mut common = String::new();
+    let mut round = 0;
+    while common.len() < 4 << 20 {
+        for (i, f) in files.iter().enumerate() {
+            common.push_str(&format!("fn file_{i}_{round}() {{\n{}\n}}\n", to_common(f)));
+        }
+        round += 1;
+    }
+    std::fs::write(format!("{to}/real.roze"), real).unwrap();
+    std::fs::write(format!("{to}/common.roze"), common).unwrap();
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args[1] == "gen" {
+        return generate(&args[2], &args[3]);
+    }
+    // Big blocks stay on the heap, so that pages are warm after the first iteration.
+    unsafe { mallopt(-3, 1 << 30); mallopt(-1, i32::MAX); }
+    let src = std::fs::read_to_string(&args[2]).unwrap();
+    let iterations: usize = args.get(3).map_or(15, |n| n.parse().unwrap());
+    let (mut times, mut bytes, mut note) = (Vec::new(), 0, String::new());
+    for _ in 0..iterations {
+        match args[1].as_str() {
+            "lex" => {
+                let start = Instant::now();
+                let (mut n, mut code) = (0u64, 0u64);
+                for t in rustc_lexer::tokenize(&src, rustc_lexer::FrontmatterAllowed::No) {
+                    n += 1;
+                    use rustc_lexer::TokenKind::*;
+                    code += !matches!(t.kind, Whitespace | LineComment { .. } | BlockComment { .. }) as u64;
+                    black_box(&t);
+                }
+                times.push(start.elapsed().as_nanos() as u64);
+                note = format!("tokens={n} without_trivia={code} token_size={}", size_of::<rustc_lexer::Token>());
+            }
+            mode => rustc_span::create_default_session_globals_then(|| {
+                let psess = ParseSess::new();
+                let copy = src.clone();
+                let before = live();
+                let start = Instant::now();
+                let name = FileName::anon_source_code(&src[..1]);
+                if mode == "stream" {
+                    let r = rustc_parse::unwrap_or_emit_fatal(rustc_parse::source_str_to_stream(&psess, name, copy, None));
+                    times.push(start.elapsed().as_nanos() as u64);
+                    bytes = live() - before;
+                    note = format!("trees={}", r.len());
+                    black_box(r);
+                } else {
+                    let mut p = rustc_parse::unwrap_or_emit_fatal(
+                        rustc_parse::new_parser_from_source_str(&psess, name, copy, StripTokens::Nothing));
+                    let krate = p.parse_crate_mod().unwrap_or_else(|e| { e.emit(); std::process::exit(1) });
+                    times.push(start.elapsed().as_nanos() as u64);
+                    let with_tokens = live() - before;
+                    drop(p);
+                    bytes = live() - before;
+                    note = format!("heap_with_tokens={with_tokens} items={} errors={}", krate.items.len(), psess.dcx().has_errors().is_some());
+                    black_box(krate);
+                }
+            }),
+        }
+    }
+    times.sort();
+    let mbps = |ns: u64| src.len() as f64 * 1000.0 / ns as f64;
+    println!("{} {} source={} min_ns={} median_ns={} min={:.1}MB/s median={:.1}MB/s heap={} heap_per_source_byte={:.2} {note}",
+        args[1], args[2], src.len(), times[0], times[times.len() / 2], mbps(times[0]), mbps(times[times.len() / 2]),
+        bytes, bytes as f64 / src.len() as f64);
+}
