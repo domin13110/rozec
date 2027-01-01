@@ -7,6 +7,9 @@ extern crate rustc_parse;
 extern crate rustc_session;
 extern crate rustc_span;
 
+mod tree;
+
+use rustc_ast::{mut_visit::MutVisitor, visit::Visitor};
 use rustc_parse::lexer::StripTokens;
 use rustc_session::parse::ParseSess;
 use rustc_span::FileName;
@@ -137,7 +140,7 @@ fn main() {
     unsafe { mallopt(-3, 1 << 30); mallopt(-1, i32::MAX); }
     let src = std::fs::read_to_string(&args[2]).unwrap();
     let iterations: usize = args.get(3).map_or(15, |n| n.parse().unwrap());
-    let (mut times, mut bytes, mut note) = (Vec::new(), 0, String::new());
+    let (mut times, mut bytes, mut note, mut counts) = (Vec::new(), 0, String::new(), String::new());
     for _ in 0..iterations {
         match args[1].as_str() {
             "lex" => {
@@ -169,17 +172,39 @@ fn main() {
                 } else {
                     let mut p = rustc_parse::unwrap_or_emit_fatal(
                         rustc_parse::new_parser_from_source_str(&psess, name, String::new(), StripTokens::Nothing));
-                    let krate = p.parse_crate_mod().unwrap_or_else(|e| { e.emit(); std::process::exit(1) });
+                    let mut krate = p.parse_crate_mod().unwrap_or_else(|e| { e.emit(); std::process::exit(1) });
                     times.push(start.elapsed().as_nanos() as u64);
                     let with_tokens = live() - before;
                     drop(p);
                     bytes = live() - before;
-                    note = format!("heap_with_tokens={with_tokens} items={} errors={}", krate.items.len(), psess.dcx().has_errors().is_some());
-                    black_box(krate);
+                    let mut walk = tree::Walk::default();
+                    let start = Instant::now();
+                    walk.visit_crate(black_box(&krate));
+                    let walked = start.elapsed().as_nanos() as u64;
+                    if mode == "walk" {
+                        *times.last_mut().unwrap() = walked;
+                    }
+                    if mode == "count" && counts.is_empty() {
+                        let mut count = tree::Count::default();
+                        count.visit_crate(&krate);
+                        for ((kind, len), n) in count.0 {
+                            counts.push_str(&format!("{n:>8} {kind} {len}\n"));
+                        }
+                    }
+                    let (items, errors) = (krate.items.len(), psess.dcx().has_errors().is_some());
+                    let all = live();
+                    tree::DropTokens.visit_crate(&mut krate);
+                    let without_tokens = live();
+                    drop(krate);
+                    // What is left now are the names, and the spans that don't fit in 8 bytes.
+                    let tree = without_tokens - live();
+                    note = format!("heap_with_tokens={with_tokens} tokens_in_tree={} tree={tree} nodes={} tree_per_node={:.1} items={items} errors={errors}",
+                        all - without_tokens, walk.nodes, tree as f64 / walk.nodes as f64);
                 }
             }),
         }
     }
+    print!("{counts}");
     times.sort();
     let mbps = |ns: u64| src.len() as f64 * 1000.0 / ns as f64;
     println!("{} {} source={} min_ns={} median_ns={} min={:.1}MB/s median={:.1}MB/s heap={} heap_per_source_byte={:.2} {note}",

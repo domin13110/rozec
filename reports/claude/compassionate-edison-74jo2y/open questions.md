@@ -19,3 +19,20 @@ Each one says what the code does until Domin decides.
    wouldn't have it.
 8. **`r#type`** (raw names) works like in Rust. Should it exist?
 9. **A lone `\r`** inside a string or doc comment is an error in rustc. *Now:* allowed.
+
+## Phase 2: syntax tree
+
+10. **`pub let`.** modules.roze only rejects `pub let mut`, so `pub let sold = 0;` seems to exist. *Now:* a `let` can
+    have a visibility.
+11. **`pub(super)`, `pub(self)` and `pub(in path)`.** *Now:* the tree has the first two next to `pub(crate)`.
+    `pub(in path)` has to be an error, as there is no place for the path.
+12. **Attributes and `///`** on statements, expressions, parameters and match arms, which Rust allows in part. *Now:* only
+    on items, fields and variants. Elsewhere they have to be an error.
+13. **Enum numbers** (`Common = 1`). Without `as` nothing can read them. *Now:* no place in the tree, so an error.
+14. **`const` type parameters** (`<const N: number>`) and numbers as type arguments. *Now:* no place in the tree, so an error.
+    Text is a type argument, for `Index<"name", str>`.
+15. **The type `!`** for a function that never returns. *Now:* in the tree, as in Rust.
+16. **`{value:.2}` and other formats**, see question 3. *Now:* `?` and `#?` have names of their own, and any other
+    is kept as its tokens, so that `.2` can be added later.
+17. **Names in function types**, `fn(player: Player)`. Rust allows them, and Luau has them too. *Now:* kept.
+18. **A file can have at most 16,777,216 tokens** (2^24), which is at least 16 MB of code. More is an error.

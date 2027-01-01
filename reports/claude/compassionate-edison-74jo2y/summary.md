@@ -8,7 +8,7 @@ rustc's source.
 | Phase | Implemented | Reviewed | Verified | 10x target |
 |---|---|---|---|---|
 | 1. Lexer | yes | yes | yes | memory yes, time no (5.9x to 7.3x for equal work) |
-| 2. AST | in progress | | | |
+| 2. AST | yes | in progress | | |
 | 3. Parser | | | | |
 
 What missed the target is in [handoff.md](handoff.md), the reviewers' self-assessments in
@@ -50,3 +50,33 @@ above are without it.
 
 **Review:** tokens went from 5 to 3 bytes, two bugs were fixed (quadratic time after long names, two errors for
 one broken label), the tests grew from 20 to 27, and 30 deliberate mistakes in the code were tried against them.
+
+## Phase 2: AST
+
+`ast.Tree` is two arrays: nodes of 8 bytes (kind, main token, one number) and `extra: Vec<u32>`. Nodes are in
+postorder, so a last child needs no link, and node numbers have no gaps. `tree.get(Id<Expr>)` gives an `Expr`
+to match on, and the same for patterns, types, statements and items. Spans are derived from tokens. One `Error`
+node covers everything that can't be parsed. Nothing in `ast` is recursive.
+
+| Type | Bytes | rustc |
+|---|---|---|
+| A node, stored | 8, and 11.0 with what it has in `extra` | 107.3 on average (`Expr` 64, `Item` 144, `Ty` 56, `Pat` 64) |
+| `Id<T>` | 4 | 8 (`Box`) |
+| `Tree` / `Builder`, once per file | 48 / 72 | |
+| Read on demand, never stored | `Type` 28, `Pat` 28, `Stmt` 36, `Expr` 44, `Item` 76 | |
+
+**Tests:** 38 with phase 1, all pass, 1.8 s wall time. Random trees compared with a plain copy, all 179 kinds, list lengths
+up to 70,000, limits, rewinding, trees a million levels deep, exact spans.
+
+rozec's numbers are for a **synthetic** tree with rustc's mix of nodes, until there is a parser:
+
+| | rustc, `common.roze` | rozec, synthetic | |
+|---|---|---|---|
+| Nodes | 450,360 | 330,837 | |
+| Heap | 48.34 MB | 3.63 MB | 13.3x |
+| Walk in source order | 12.2 ms | 2.70 ms | **4.5x** |
+| Walk per node | 27.1 ns | 8.2 ns | 3.3x |
+| All nodes, children first | | 0.20 ms | |
+| Build | | 4.59 ms | |
+
+rustc's `ast::Crate` holds 75.28 MB. 26.61 MB of that is the tokens it keeps for `#[derive]`, which are left out above.

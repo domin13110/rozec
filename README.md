@@ -9,6 +9,7 @@ Each phase is one namespace in its own folder and doesn't import the others' int
 |---|---|
 | `lexer/` | Source bytes to tokens: `lexer.lex(src)`. `kind.blood` has the token kinds, `error.blood` the errors, `scan.blood` finds the end of one token, `lex.blood` is the lexer itself |
 | `names/` | Names to `u32` ids: `names.Names.add(src, start)`. For the parser to call on each `Ident` |
+| `ast/` | The syntax tree of one file. The parser makes it with an `ast.Builder`, later phases read it with `tree.get(id)`, which gives enums such as `ast.Expr`. Start at the top of `tree.blood` and `build.blood`. `path`, `type`, `pat`, `expr` and `item.blood` have the syntax, `kind.blood` how it is stored, `span.blood` where it is in the source. Uses only `names.Name` |
 | `bench/` | Benchmarks and the rustc numbers to compare with, see [bench/README.md](bench/README.md) |
 | `research/` | The language: [RULES.md](research/RULES.md), [COMPILER.md](research/COMPILER.md) and the examples |
 
@@ -20,6 +21,7 @@ Needs [Blood](https://github.com/anomalyco/blood) 0.0.30 and Clang 16 or newer. 
 blood check                              # types and ownership
 blood lint
 blood test                               # all tests, add --release for optimized code
-blood test --seeds 1000:300 -k random    # more random input for the lexer
+blood test --seeds 1000:300 -k random    # more random input
 blood run --release bench.lexer.main     # lexer benchmark, needs the corpus from bench/README.md
+blood run --release bench.ast.main       # syntax tree benchmark
 ```

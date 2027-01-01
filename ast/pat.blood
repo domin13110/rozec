@@ -1,0 +1,125 @@
+/// Patterns.
+namespace ast
+
+@derive(Copy)
+pub enum Pat {
+    /// `_`
+    Wild
+    /// `..` in a tuple or list
+    Rest
+    /// `name`, `mut name` and `name @ sub`. A single name can also be a constant or variant, such as `None`:
+    /// only name lookup can tell.
+    Bind { is_mut: bool, name: names.Name, sub: Option<Id<Pat>> }
+    /// `Action::Wait`, more than one name
+    Path(Id<Path>)
+    /// A literal, `-1` or a range
+    Value(Id<Expr>)
+    /// `Some(a, b)`
+    TupleStruct { path: Id<Path>, items: List<Pat> }
+    /// `Agent { name, .. }`
+    Struct { path: Id<Path>, fields: List<PatField>, has_rest: bool }
+    Tuple(List<Pat>)
+    /// `[first, ..]`
+    List(List<Pat>)
+    /// `a | b`
+    Or(List<Pat>)
+    Paren(Id<Pat>)
+    Error
+}
+
+/// `team: color`. In the short form `name` or `mut name`, `pat` is that whole `Bind`.
+@derive(Copy)
+pub struct PatField {
+    pub name: names.Name
+    pub pat: Id<Pat>
+}
+
+impl View for Pat {
+    fn read(tree: Tree, raw: u32) -> Pat {
+        let node = node_at(tree, raw)
+        let name = names.Name { id: node.data }
+        let last = Id<Pat> { raw: raw.wrapping_sub(1) }
+        match kind_of(node) {
+            .PatWild => .Wild
+            .PatRest => .Rest
+            .PatBind => .Bind { is_mut: false, name, sub: .None }
+            .PatBindMut => .Bind { is_mut: true, name, sub: .None }
+            .PatBindAt => .Bind { is_mut: false, name, sub: .Some(last) }
+            .PatBindMutAt => .Bind { is_mut: true, name, sub: .Some(last) }
+            .PatTupleStruct => {
+                let all = children<Pat>(tree, raw, node, 0)
+                .TupleStruct { path: Id<Path> { raw: tree.at(all, 0).raw }, items: part(all, 1, 0) }
+            }
+            .PatStruct => {
+                let all = children<PatField>(tree, raw, node, 0)
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), has_rest: false }
+            }
+            .PatStructRest => {
+                let all = children<PatField>(tree, raw, node, 0)
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), has_rest: true }
+            }
+            .PatTuple => .Tuple(children(tree, raw, node, 1))
+            .PatList => .List(children(tree, raw, node, 1))
+            .PatOr => .Or(children(tree, raw, node, 0))
+            .PatParen => .Paren(last)
+            .Error => .Error
+            _ => match shape_of(node).class {
+                .Path => .Path(Id<Path> { raw })
+                class => {
+                    assert class == .Expr
+                    .Value(Id<Expr> { raw })
+                }
+            }
+        }
+    }
+}
+
+impl View for PatField {
+    fn read(tree: Tree, raw: u32) -> PatField {
+        let node = node_at(tree, raw)
+        PatField { name: names.Name { id: node.data }, pat: Id<Pat> { raw: if kind_of(node) == .PatField { raw - 1 } else { raw } } }
+    }
+}
+
+pub fn Builder.wild(mut b: Builder, token: u32) -> Id<Pat> { Id<Pat> { raw: push(mut b, .PatWild, token, 0) } }
+pub fn Builder.rest(mut b: Builder, token: u32) -> Id<Pat> { Id<Pat> { raw: push(mut b, .PatRest, token, 0) } }
+
+/// `token` is the one of the name. A `mut` is right before it.
+@inline
+pub fn Builder.bind(mut b: Builder, is_mut: bool, token: u32, name: names.Name) -> Id<Pat> {
+    Id<Pat> { raw: push(mut b, if is_mut { .PatBindMut } else { .PatBind }, token, name.id) }
+}
+
+pub fn Builder.bind_at(mut b: Builder, is_mut: bool, token: u32, name: names.Name, sub: Id<Pat>) -> Id<Pat> {
+    Id<Pat> { raw: one(mut b, if is_mut { .PatBindMutAt } else { .PatBindAt }, token, name.id, sub.raw) }
+}
+
+pub fn Builder.pat_tuple_struct(mut b: Builder, path: Id<Path>, items: Pending<Pat>, close: u32) -> Id<Pat> {
+    Id<Pat> { raw: many(mut b, .PatTupleStruct, close, [], single(path.raw), items.from, FEW) }
+}
+
+pub fn Builder.pat_struct(mut b: Builder, path: Id<Path>, fields: Pending<PatField>, has_rest: bool, close: u32) -> Id<Pat> {
+    Id<Pat> { raw: many(mut b, if has_rest { .PatStructRest } else { .PatStruct }, close, [], single(path.raw), fields.from, FEW) }
+}
+
+/// `name: pat`
+pub fn Builder.pat_field(mut b: Builder, token: u32, name: names.Name, pat: Id<Pat>) -> Id<PatField> {
+    Id<PatField> { raw: one(mut b, .PatField, token, name.id, pat.raw) }
+}
+
+pub fn Builder.pat_tuple(mut b: Builder, open: u32, items: Pending<Pat>, close: u32) -> Id<Pat> {
+    Id<Pat> { raw: many(mut b, .PatTuple, close, [at(open)], FEW, items.from, FEW) }
+}
+
+pub fn Builder.pat_list(mut b: Builder, open: u32, items: Pending<Pat>, close: u32) -> Id<Pat> {
+    Id<Pat> { raw: many(mut b, .PatList, close, [at(open)], FEW, items.from, FEW) }
+}
+
+/// `token` is the first `|` between two patterns.
+pub fn Builder.pat_or(mut b: Builder, token: u32, items: Pending<Pat>) -> Id<Pat> {
+    Id<Pat> { raw: many(mut b, .PatOr, token, [], FEW, items.from, FEW) }
+}
+
+pub fn Builder.pat_paren(mut b: Builder, open: u32, pat: Id<Pat>, close: u32) -> Id<Pat> {
+    Id<Pat> { raw: one(mut b, .PatParen, close, at(open), pat.raw) }
+}

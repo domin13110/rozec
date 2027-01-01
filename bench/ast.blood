@@ -1,0 +1,508 @@
+/// Times building and reading syntax trees. See bench/README.md.
+///
+/// There is no parser here, so the trees are made up: a small grammar whose choices are as frequent as rustc's nodes
+/// in common.roze, counted with `rustc_ref count`. The numbers below are those counts, split by where
+/// an expression is.
+namespace bench.ast
+
+priv const RUNS: u64 = 200
+
+/// Files, each wrapped in a `fn`. As many as it takes to get the 331,000 nodes that common.roze should have.
+priv const FILES: u64 = 2030
+
+/// Of common.roze, for the room that `Builder.new` makes.
+priv const TOKENS: u64 = 538_489
+
+/// Makes the same tree every time. The choices are drawn once and then replayed from `tape`, so that timing
+/// it doesn't time the random numbers.
+priv struct Maker {
+    b: ast.Builder
+    random: std.rand.Rng
+    tape: Vec<u8>
+    at: u64
+    replay: bool
+    token: u32
+}
+
+@inline
+priv fn Maker.pick(mut m: Maker, weights: [u32]) -> u64 {
+    if m.replay {
+        m.at += 1
+        return m.tape[m.at - 1].to_u64()
+    }
+    let total: u64 = 0
+    for w in weights { total += w.to_u64() }
+    let left = m.random.below(total)
+    let choice: u64 = 0
+    while left >= weights[choice].to_u64() {
+        left -= weights[choice].to_u64()
+        choice += 1
+    }
+    m.tape.push(choice.to_u8())
+    choice
+}
+
+@inline
+priv fn Maker.next(mut m: Maker) -> u32 {
+    m.token += 1
+    m.token - 1
+}
+
+/// One of the 1,991 names of common.roze.
+@inline
+priv fn Maker.name(m: Maker) -> names.Name { names.Name { id: m.token % 1991 } }
+
+priv fn Maker.path(mut m: Maker) -> ast.Id<ast.Path> { m.b.name(m.next(), m.name()) }
+
+priv fn Maker.scoped(mut m: Maker) -> ast.Id<ast.Path> {
+    let base = m.path()
+    let _ = m.next()
+    m.b.scoped(base, m.next(), m.name())
+}
+
+priv fn Maker.ty(mut m: Maker) -> ast.Id<ast.Type> {
+    match m.pick([18900, 1863, 1944, 648, 405, 243, 243, 243]) {
+        0 => m.path().as_type()
+        1 => {
+            let base = m.path()
+            let _ = m.next()
+            let args = m.b.open<ast.TypeArg>()
+            for _ in 0..1 + m.pick([1296, 567]) { m.b.add(args, m.ty().as_type_arg()) }
+            m.b.generic(base, args, m.next()).as_type()
+        }
+        2 => {
+            let open = m.next()
+            let item = m.ty()
+            m.b.type_list(open, item, m.next())
+        }
+        3 => {
+            let token = m.next()
+            let is_mut = m.pick([1, 1]) == 0
+            m.b.type_ref(token, .Whole, is_mut, m.path().as_type())
+        }
+        4 => {
+            let token = m.next()
+            m.b.type_dyn(token, m.path())
+        }
+        5 => {
+            let token = m.next()
+            let bounds = m.b.open<ast.Path>()
+            m.b.add(bounds, m.path())
+            m.b.type_impl(token, bounds)
+        }
+        kind => {
+            let open = m.next()
+            let items = m.b.open<ast.Type>()
+            for _ in 0..2 { m.b.add(items, m.ty()) }
+            if kind == 6 { m.b.type_tuple(open, items, m.next()) } else { m.b.type_fn(open, items, m.next(), .None) }
+        }
+    }
+}
+
+priv fn Maker.bind(mut m: Maker) -> ast.Id<ast.Pat> {
+    let is_mut = m.pick([9, 1]) == 1
+    m.b.bind(is_mut, m.next(), m.name())
+}
+
+priv fn Maker.pat(mut m: Maker) -> ast.Id<ast.Pat> {
+    match m.pick([2000, 1377, 891, 486, 486, 648, 486, 81]) {
+        0 => m.bind()
+        1 => {
+            let path = m.path()
+            let _ = m.next()
+            let items = m.b.open<ast.Pat>()
+            m.b.add(items, m.bind())
+            m.b.pat_tuple_struct(path, items, m.next())
+        }
+        2 => m.b.int(m.next()).as_pat()
+        3 => m.scoped().as_pat()
+        4 => m.b.wild(m.next())
+        5 => {
+            let open = m.next()
+            let items = m.b.open<ast.Pat>()
+            for _ in 0..2 { m.b.add(items, m.bind()) }
+            m.b.pat_tuple(open, items, m.next())
+        }
+        6 => {
+            let path = m.path()
+            let _ = m.next()
+            let fields = m.b.open<ast.PatField>()
+            for _ in 0..2 { m.b.add(fields, m.bind().as_pat_field()) }
+            m.b.pat_struct(path, fields, true, m.next())
+        }
+        _ => {
+            let items = m.b.open<ast.Pat>()
+            for _ in 0..3 { m.b.add(items, m.b.int(m.next()).as_pat()) }
+            m.b.pat_or(m.token - 2, items)
+        }
+    }
+}
+
+/// What a field, method or index is taken of.
+priv fn Maker.place(mut m: Maker) -> ast.Id<ast.Expr> {
+    match m.pick([13000, 1620, 800, 1500]) {
+        0 => m.path().as_expr()
+        1 => m.b.self_value(m.next()).as_expr()
+        2 => m.field()
+        _ => m.method()
+    }
+}
+
+priv fn Maker.field(mut m: Maker) -> ast.Id<ast.Expr> {
+    let base = m.place()
+    let _ = m.next()
+    m.b.field(base, m.next(), m.name())
+}
+
+priv fn Maker.method(mut m: Maker) -> ast.Id<ast.Expr> {
+    let receiver = m.place()
+    let _ = m.next()
+    let name = m.name()
+    let _ = m.next()
+    let _ = m.next()
+    let args = m.b.open<ast.Expr>()
+    for _ in 0..m.pick([4941, 4455, 486, 162]) { m.b.add(args, m.value()) }
+    m.b.method_call(receiver, name, args, m.next())
+}
+
+priv fn Maker.call(mut m: Maker) -> ast.Id<ast.Expr> {
+    let callee = if m.pick([28000, 1300]) == 0 { m.path() } else { m.scoped() }
+    let _ = m.next()
+    let args = m.b.open<ast.Expr>()
+    for _ in 0..m.pick([972, 27378, 1863, 81]) { m.b.add(args, m.value()) }
+    m.b.call(callee.as_expr(), args, m.next())
+}
+
+priv fn Maker.binary(mut m: Maker) -> ast.Id<ast.Expr> {
+    let left = m.value()
+    let op = m.next()
+    m.b.binary(.Add, left, op, m.value())
+}
+
+priv fn Maker.struct_expr(mut m: Maker) -> ast.Id<ast.Expr> {
+    let path = m.path()
+    let _ = m.next()
+    let fields = m.b.open<ast.FieldInit>()
+    for _ in 0..1 + m.pick([729, 1701, 405]) {
+        let token = m.next()
+        let name = m.name()
+        m.b.add(fields, m.b.field_init(token, name, m.value()))
+    }
+    m.b.struct_expr(path, fields, .None, m.next())
+}
+
+/// An expression inside another one.
+priv fn Maker.value(mut m: Maker) -> ast.Id<ast.Expr> {
+    match m.pick([38394, 24000, 8000, 8500, 5000, 5000, 2100, 2106, 2106, 2349, 1377, 729, 648, 567, 500]) {
+        0 => if m.pick([1, 1]) == 0 { m.b.int(m.next()) } else { m.b.string(m.next()) }
+        1 => m.path().as_expr()
+        2 => m.call()
+        3 => m.method()
+        4 => m.binary()
+        5 => m.field()
+        6 => m.struct_expr()
+        7 => {
+            let token = m.next()
+            let params = m.b.open<ast.Param>()
+            for _ in 0..m.pick([729, 1215, 162]) { m.b.add(params, m.bind().as_param()) }
+            let _ = m.next()
+            let body = m.value()
+            m.b.closure(token, .Whole, false, params, .None, body)
+        }
+        8 => {
+            let open = m.next()
+            let items = m.b.open<ast.Expr>()
+            for _ in 0..m.pick([405, 486, 810, 405]) { m.b.add(items, m.value()) }
+            m.b.list(open, items, m.next())
+        }
+        9 => {
+            let token = m.next()
+            let value = m.value()
+            if m.pick([1620, 729]) == 0 { m.b.reference(token, .Whole, false, value) } else { m.b.unary(.Not, token, value) }
+        }
+        10 => {
+            let base = m.path().as_expr()
+            let _ = m.next()
+            let index = m.value()
+            m.b.index(base, index, m.next())
+        }
+        11 => {
+            let open = m.next()
+            let items = m.b.open<ast.Expr>()
+            for _ in 0..2 { m.b.add(items, m.value()) }
+            m.b.tuple(open, items, m.next())
+        }
+        12 => {
+            let open = m.next()
+            let value = m.binary()
+            m.b.paren(open, value, m.next())
+        }
+        13 => m.range()
+        _ => m.if_expr()
+    }
+}
+
+priv fn Maker.range(mut m: Maker) -> ast.Id<ast.Expr> {
+    let start = m.b.int(m.next())
+    let token = m.next()
+    let end = m.b.int(m.next())
+    m.b.range(.Some(start), token, true, .Some(end))
+}
+
+priv fn Maker.if_expr(mut m: Maker) -> ast.Id<ast.Expr> {
+    let token = m.next()
+    let condition = m.binary()
+    let then = m.block()
+    if m.pick([891, 1053]) == 0 { return m.b.if_expr(token, condition, then, .None) }
+    let _ = m.next()
+    let otherwise = m.block()
+    m.b.if_expr(token, condition, then, .Some(otherwise.as_expr()))
+}
+
+priv fn Maker.block(mut m: Maker) -> ast.Id<ast.Block> {
+    let open = m.next()
+    let stmts = m.b.open<ast.Stmt>()
+    for _ in 0..m.pick([0, 9396, 1944, 162]) {
+        let stmt = match m.pick([6900, 5800, 1100]) { 0 => m.tail(), 1 => m.semi(), _ => m.let_stmt() }
+        m.b.add(stmts, stmt)
+    }
+    m.b.block(open, stmts, m.next())
+}
+
+/// An expression without a `;`.
+priv fn Maker.tail(mut m: Maker) -> ast.Id<ast.Stmt> {
+    let value = match m.pick([1620, 1444, 1053, 243, 5117]) {
+        0 => {
+            let token = m.next()
+            let pat = m.pat()
+            let _ = m.next()
+            let iter = if m.pick([1, 1]) == 0 { m.range() } else { m.value() }
+            let body = m.block()
+            m.b.for_expr(token, pat, iter, body)
+        }
+        1 => m.if_expr()
+        2 => {
+            let token = m.next()
+            let value = m.value()
+            let _ = m.next()
+            let arms = m.b.open<ast.Arm>()
+            for _ in 0..m.pick([0, 0, 405, 405, 243]) {
+                let pat = m.pat()
+                let arrow = m.next()
+                let body = m.value()
+                m.b.add(arms, m.b.arm(pat, .None, arrow, body))
+            }
+            m.b.match_expr(token, value, arms, m.next())
+        }
+        3 => {
+            let token = m.next()
+            let condition = m.value()
+            let body = m.block()
+            m.b.while_expr(token, condition, body)
+        }
+        _ => m.value()
+    }
+    value.as_stmt()
+}
+
+priv fn Maker.semi(mut m: Maker) -> ast.Id<ast.Stmt> {
+    let value = match m.pick([22000, 1166, 1215, 1215, 243]) {
+        0 => m.call()
+        1 => m.method()
+        2 => {
+            let target = m.place()
+            let token = m.next()
+            m.b.assign(target, token, m.value())
+        }
+        3 => {
+            let target = m.place()
+            let token = m.next()
+            m.b.assign_op(.Add, target, token, m.value())
+        }
+        _ => {
+            let token = m.next()
+            m.b.return_expr(token, .Some(m.value()))
+        }
+    }
+    m.b.semi(value, m.next())
+}
+
+priv fn Maker.let_stmt(mut m: Maker) -> ast.Id<ast.Stmt> {
+    let token = m.next()
+    let pat = if m.pick([9500, 600]) == 0 { m.bind() } else { m.pat() }
+    let ty: Option<ast.Id<ast.Type>> = if m.pick([7452, 2511]) == 0 { .None } else { .Some(m.ty()) }
+    let _ = m.next()
+    let value = m.value()
+    let _ = m.next()
+    m.b.let_stmt(token, pat, ty, .Some(value), .None)
+}
+
+priv fn Maker.fn_item(mut m: Maker, method: bool) -> ast.Id<ast.Item> {
+    let head = ast.Head { first: m.next(), token: m.next(), name: m.name() }
+    let params = m.b.open<ast.Param>()
+    if method {
+        let token = m.next()
+        m.b.add(params, m.b.receiver(.Ref, token))
+    }
+    for _ in 0..(if method { m.pick([2200, 400]) } else { m.pick([300, 2600, 900]) }) {
+        let pat = m.bind()
+        let colon = m.next()
+        let ty = m.ty()
+        m.b.add(params, m.b.param(pat, colon, ty))
+    }
+    let _ = m.next()
+    let result: Option<ast.Id<ast.Type>> = if m.pick([1000, 3000]) == 0 { .None } else { .Some(m.ty()) }
+    let body = m.block()
+    m.b.fn_item(head, .None, params, result, .None, .Block(body))
+}
+
+priv fn Maker.item(mut m: Maker) -> ast.Id<ast.Item> {
+    match m.pick([3807, 1620, 324, 1701, 243]) {
+        0 => m.fn_item(false)
+        1 => {
+            let head = ast.Head { first: m.next(), token: m.next(), name: m.name() }
+            let fields = m.b.open<ast.Field>()
+            for _ in 0..1 + m.pick([729, 729, 162]) {
+                let token = m.next()
+                let name = m.name()
+                let _ = m.next()
+                m.b.add(fields, m.b.field_def(token, .Private, token, name, m.ty()))
+            }
+            m.b.struct_item(head, .None, .None, .Named, fields, m.next())
+        }
+        2 => {
+            let head = ast.Head { first: m.next(), token: m.next(), name: m.name() }
+            let variants = m.b.open<ast.Variant>()
+            for _ in 0..3 { m.b.add(variants, m.b.variant(m.next(), m.name())) }
+            m.b.enum_item(head, .None, .None, variants, m.next())
+        }
+        3 => {
+            let token = m.next()
+            let of_trait = m.path()
+            let _ = m.next()
+            let ty = m.path().as_type()
+            let items = m.b.open<ast.Item>()
+            for _ in 0..1 + m.pick([891, 729]) { m.b.add(items, m.fn_item(true)) }
+            m.b.impl_item(token, .None, .Some(of_trait), ty, .None, items, m.next())
+        }
+        _ => {
+            let head = ast.Head { first: m.next(), token: m.next(), name: m.name() }
+            let ty = m.ty()
+            let value = m.value()
+            m.b.const_item(head, .Some(ty), .Some(value), m.next())
+        }
+    }
+}
+
+priv fn Maker.file(mut m: Maker, file: ast.Pending<ast.Stmt>) {
+    for _ in 0..FILES {
+        let head = ast.Head { first: m.next(), token: m.next(), name: m.name() }
+        let params = m.b.open<ast.Param>()
+        let open = m.next()
+        let stmts = m.b.open<ast.Stmt>()
+        for _ in 0..22 {
+            let stmt = match m.pick([7100, 9000, 18000, 2500]) {
+                0 => m.item().as_stmt()
+                1 => m.let_stmt()
+                2 => m.semi()
+                _ => m.tail()
+            }
+            m.b.add(stmts, stmt)
+        }
+        let body = m.b.block(open, stmts, m.next())
+        m.b.add(file, m.b.fn_item(head, .None, params, .None, .None, .Block(body)).as_stmt())
+    }
+}
+
+/// Without a tape, draws one.
+@inline(never)
+priv fn make(move tape: Vec<u8>) -> (ast.Tree, Vec<u8>) fails { ast.TooManyTokens } {
+    let m = Maker { b: ast.Builder.new(TOKENS)?, random: std.rand.seeded(1), replay: tape.len() > 0, tape, at: 0, token: 0 }
+    let file = m.b.open<ast.Stmt>()
+    m.file(file)
+    let eof = m.next()
+    (m.b.finish(file, eof), m.tape)
+}
+
+/// Visits every node in source order, like a visitor in rustc.
+@inline(never)
+priv fn walk(tree: ast.Tree) -> u64 {
+    let nodes: u64 = 0
+    let sum: u64 = 0
+    for id in tree.walk(tree.root()) {
+        sum += tree.token(id).to_u64() & 1
+        nodes += 1
+    }
+    sum.black_box()
+    nodes
+}
+
+/// Visits every node, children first.
+@inline(never)
+priv fn all(tree: ast.Tree) -> u64 {
+    let sum: u64 = 0
+    for id in tree.all() { sum += tree.token(id).to_u64() & 1 }
+    sum
+}
+
+/// Reads every node as an enum and uses some of it.
+@inline(never)
+priv fn read(tree: ast.Tree) -> u64 {
+    let sum: u64 = 0
+    for id in tree.all() {
+        match tree.get(id) {
+            .Expr(expr) => match tree.get(expr) {
+                .Call { args, .. } => sum += args.len.to_u64()
+                .Field { name, .. } => sum += name.id.to_u64()
+                .Binary { left, .. } => sum += left.index()
+                .MethodCall { name, .. } => sum += name.id.to_u64()
+                _ => sum += 1
+            }
+            .Path(path) => if tree.get(path) is .Name(name) { sum += name.id.to_u64() }
+            .Pat(pat) => if tree.get(pat) is .Bind { name, .. } { sum += name.id.to_u64() }
+            .Stmt(stmt) => if tree.get(stmt) is .Let { pat, .. } { sum += pat.index() }
+            .Block(block) => sum += tree.get(block).stmts.len.to_u64()
+            .Item(item) => if tree.get(item) is .Fn { params, .. } { sum += params.len.to_u64() }
+            _ => sum += 1
+        }
+    }
+    sum
+}
+
+priv fn line(what: str, nodes: u64, mut times: Vec<u64>) -> str {
+    times.sort()
+    let per_node = std.text.fmt_f64_fixed(times[0].to_f64() / nodes.to_f64(), 2)
+    "$what min_ns=${times[0]} median_ns=${times[RUNS / 2]} min_ns_per_node=$per_node\n"
+}
+
+pub fn main() fails { std.sys.IoError, ast.TooManyTokens } {
+    provide { std.sys.Host } {
+        let (tree, tape) = make([])?
+        let times: [Vec<u64>; 4] = [[], [], [], []]
+        for _ in 0..RUNS {
+            let start = std.perf.now_ns()
+            let (made, same_tape) = make(tape)?
+            let built = std.perf.now_ns()
+            walk(made).black_box()
+            let walked = std.perf.now_ns()
+            all(made).black_box()
+            let scanned = std.perf.now_ns()
+            read(made).black_box()
+            times[3].push(std.perf.now_ns() - scanned)
+            times[0].push(built - start)
+            times[1].push(walked - built)
+            times[2].push(scanned - walked)
+            tape = same_tape
+        }
+        let allocated = std.perf.heap_bytes()
+        let allocs = std.perf.heap_allocs()
+        let (again, _) = make(tape)?
+        allocated = std.perf.heap_bytes() - allocated
+        allocs = std.perf.heap_allocs() - allocs
+        assert again.len() == tree.len() && walk(again) == tree.len()
+        let nodes = tree.len()
+        let per_node = std.text.fmt_f64_fixed(tree.heap().to_f64() / nodes.to_f64(), 2)
+        std.sys.Stdio.write_out("synthetic nodes=$nodes tokens=${tree.token(tree.root()) + 1} heap=${tree.heap()} heap_per_node=$per_node allocated=$allocated allocs=$allocs\n")?
+        for i in 0..4 { std.sys.Stdio.write_out(line(["build", "walk", "all", "read"][i], nodes, mut times[i]))? }
+    }
+}

@@ -1,0 +1,349 @@
+/// What a node is, and the one table that says how each kind is stored.
+namespace ast
+
+/// Kinds of the same class are next to each other. Operators are in the order of `BinaryOp`.
+///
+/// Nobody outside this namespace sees a kind: `Tree.get` turns a node into an enum with its fields.
+@derive(Copy, Eq, std.arena.Ordinal)
+priv enum Kind {
+    Error
+    File
+
+    // Paths, which are also expressions, types, patterns and more.
+    Name
+    SelfValue
+    SelfType
+    Super
+    Crate
+    Scoped
+    Generic
+    Qualified
+    QualifiedAs
+    ArgEquals
+    ArgBounds
+
+    Int
+    Float
+    Str
+    True
+    False
+    Underscore
+    Template
+    HoleDebug
+    HolePretty
+    HoleFormat
+    List
+    Repeat
+    Tuple
+    Paren
+    Struct
+    StructBase
+    FieldInit
+    Call
+    /// A call with one argument. By far the most common, and needs no count.
+    Call1
+    MethodCall
+    MethodCallGeneric
+    Field
+    TupleField
+    Index
+    Try
+    Neg
+    Not
+    Deref
+    Ref
+    RefMut
+    /// The second `&` of a `&&` token.
+    RefHalf
+    RefMutHalf
+    Add
+    Sub
+    Mul
+    Div
+    Rem
+    BitAnd
+    BitOr
+    BitXor
+    Shl
+    Shr
+    And
+    Or
+    Equal
+    NotEqual
+    Less
+    LessEqual
+    Greater
+    GreaterEqual
+    Assign
+    AssignAdd
+    AssignSub
+    AssignMul
+    AssignDiv
+    AssignRem
+    AssignBitAnd
+    AssignBitOr
+    AssignBitXor
+    AssignShl
+    AssignShr
+    Range
+    RangeInclusive
+    RangeFrom
+    RangeTo
+    RangeToInclusive
+    RangeFull
+    Let
+    If
+    IfElse
+    While
+    Loop
+    For
+    Labeled
+    Match
+    Arm
+    ArmGuard
+    Closure
+    Block
+    Break
+    BreakValue
+    BreakLabel
+    BreakLabelValue
+    Continue
+    ContinueLabel
+    Return
+    ReturnValue
+
+    PatWild
+    PatRest
+    PatBind
+    PatBindMut
+    PatBindAt
+    PatBindMutAt
+    PatTupleStruct
+    PatStruct
+    PatStructRest
+    PatField
+    PatTuple
+    PatList
+    PatOr
+    PatParen
+
+    TypeList
+    TypeTuple
+    TypeParen
+    TypeFn
+    TypeFnResult
+    TypeNamed
+    TypeRef
+    TypeRefMut
+    TypeRefHalf
+    TypeRefMutHalf
+    TypeImpl
+    TypeDyn
+    TypeInfer
+    TypeNever
+    TypeConst
+    TypeText
+
+    LetDeclare
+    LetDeclareType
+    LetValue
+    LetTypeValue
+    LetElse
+    LetTypeElse
+    /// Around a `let` with a visibility.
+    LetVisible
+    Semi
+    Empty
+    InnerDoc
+
+    /// With a body. `FnDeclare` ends in `;`.
+    Fn
+    FnDeclare
+    StructUnit
+    StructTuple
+    StructNamed
+    Enum
+    Trait
+    Impl
+    TypeAlias
+    Const
+    Use
+    UseRename
+    UseGlob
+    UseGlobAll
+    UseGroup
+    UseGroupAll
+
+    Generics
+    Param
+    ParamSelf
+    ParamMutSelf
+    ParamRefSelf
+    ParamRefMutSelf
+    TypeParam
+    TypeParamBounds
+    TypeParamDefault
+    Bounds
+    Where
+    Predicate
+    FieldDef
+    FieldDefVisible
+    TupleFieldVisible
+    Variant
+    VariantTuple
+    VariantNamed
+
+    /// Around an item, field or variant with attributes or a doc comment.
+    Attributed
+    Doc
+    Attribute
+    MetaValue
+    MetaList
+}
+
+/// The type of `Id` that a node belongs to.
+@derive(Copy, Eq)
+priv enum Class { Path, TypeArg, Expr, Hole, FieldInit, Arm, Block, Pat, PatField, Type, Stmt, Item, UseTree, Param, TypeParam, Predicate, Field, Variant, Attribute, Meta, File, Error, Group }
+
+/// Where a node starts: at its main token, one or two tokens before it, at its first child, or at the token in
+/// its first word, see `word`.
+@derive(Copy, Eq)
+priv enum First { Token, Before, TwoBefore, Child, Word }
+
+/// Where a node ends: at its main token, the one after, its last child, or the token in its last word.
+@derive(Copy, Eq)
+priv enum Last { Token, After, Child, Word }
+
+/// How a node is stored:
+///
+/// - The last child is always the node right before its parent, so nothing points to it.
+/// - `words` are the numbers that aren't children: a name, or a token and flags.
+/// - What else there is, other children and words, is in `Row.data` if it is a single number.
+///   Otherwise `data` is a place in `Tree.extra`, where the words come first, and then the children,
+///   last to first.
+/// - A `list` has any number of children. It is always in `extra`, which starts with how many.
+@derive(Copy)
+priv struct Shape {
+    class: Class
+    list: bool = false
+    children: u8 = 0
+    words: u8 = 0
+    first: First = .Token
+    last: Last = .Token
+    /// Ends in a `>`, which can be a part of a longer token.
+    angle: bool = false
+}
+
+priv fn shape(kind: Kind) -> Shape {
+    match kind {
+        .Error => Shape { class: .Error, list: true, words: 1, first: .Word }
+        .File => Shape { class: .File, list: true, first: .Child }
+
+        .Name => Shape { class: .Path, words: 1 }
+        .SelfValue | .SelfType | .Super | .Crate => Shape { class: .Path }
+        .Scoped => Shape { class: .Path, children: 1, words: 1, first: .Child }
+        .Generic => Shape { class: .Path, list: true, first: .Child, angle: true }
+        .Qualified => Shape { class: .Path, children: 1, words: 1, first: .Word, angle: true }
+        .QualifiedAs => Shape { class: .Path, children: 2, words: 1, first: .Word, angle: true }
+        .ArgEquals => Shape { class: .TypeArg, children: 2, first: .Child, last: .Child }
+        .ArgBounds => Shape { class: .TypeArg, list: true, first: .Child, last: .Child }
+
+        .Int | .Float | .Str | .True | .False | .Underscore | .RangeFull | .Break | .Continue | .Return => Shape { class: .Expr }
+        .List | .Tuple | .Match | .Template => Shape { class: .Expr, list: true, words: 1, first: .Word }
+        .HoleDebug | .HolePretty => Shape { class: .Hole, children: 1, first: .Child }
+        .HoleFormat => Shape { class: .Hole, children: 1, words: 1, first: .Child }
+        .Repeat => Shape { class: .Expr, children: 2, words: 1, first: .Word }
+        .Paren => Shape { class: .Expr, children: 1, words: 1, first: .Word }
+        .Struct | .StructBase | .Call | .MethodCallGeneric => Shape { class: .Expr, list: true, first: .Child }
+        .FieldInit => Shape { class: .FieldInit, children: 1, words: 1, last: .Child }
+        .MethodCall => Shape { class: .Expr, list: true, words: 1, first: .Child }
+        .Call1 | .Index => Shape { class: .Expr, children: 2, first: .Child }
+        .Field | .TupleField => Shape { class: .Expr, children: 1, words: 1, first: .Child }
+        .Try | .RangeFrom => Shape { class: .Expr, children: 1, first: .Child }
+        .Neg | .Not | .Deref | .Ref | .RefMut | .RefHalf | .RefMutHalf | .RangeTo | .RangeToInclusive | .Loop | .BreakValue | .ReturnValue =>
+            Shape { class: .Expr, children: 1, last: .Child }
+        .Add | .Sub | .Mul | .Div | .Rem | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .And | .Or
+            | .Equal | .NotEqual | .Less | .LessEqual | .Greater | .GreaterEqual
+            | .Assign | .AssignAdd | .AssignSub | .AssignMul | .AssignDiv | .AssignRem | .AssignBitAnd | .AssignBitOr | .AssignBitXor
+            | .AssignShl | .AssignShr | .Range | .RangeInclusive => Shape { class: .Expr, children: 2, first: .Child, last: .Child }
+        .Let | .If | .While => Shape { class: .Expr, children: 2, last: .Child }
+        .IfElse | .For => Shape { class: .Expr, children: 3, last: .Child }
+        .Labeled | .BreakLabelValue => Shape { class: .Expr, children: 1, words: 1, last: .Child }
+        .BreakLabel | .ContinueLabel => Shape { class: .Expr, words: 1, last: .After }
+        .Arm => Shape { class: .Arm, children: 2, first: .Child, last: .Child }
+        .ArmGuard => Shape { class: .Arm, children: 3, first: .Child, last: .Child }
+        .Closure => Shape { class: .Expr, list: true, words: 1, first: .Word, last: .Child }
+        .Block => Shape { class: .Block, list: true, words: 1, first: .Word }
+
+        .PatWild | .PatRest => Shape { class: .Pat }
+        .PatBind => Shape { class: .Pat, words: 1 }
+        .PatBindMut => Shape { class: .Pat, words: 1, first: .Before }
+        .PatBindAt => Shape { class: .Pat, children: 1, words: 1, last: .Child }
+        .PatBindMutAt => Shape { class: .Pat, children: 1, words: 1, first: .Before, last: .Child }
+        .PatTupleStruct | .PatStruct | .PatStructRest => Shape { class: .Pat, list: true, first: .Child }
+        .PatField => Shape { class: .PatField, children: 1, words: 1, last: .Child }
+        .PatTuple | .PatList => Shape { class: .Pat, list: true, words: 1, first: .Word }
+        .PatOr => Shape { class: .Pat, list: true, first: .Child, last: .Child }
+        .PatParen => Shape { class: .Pat, children: 1, words: 1, first: .Word }
+
+        .TypeList | .TypeParen => Shape { class: .Type, children: 1, words: 1, first: .Word }
+        .TypeTuple | .TypeFn => Shape { class: .Type, list: true, words: 1, first: .Word }
+        .TypeFnResult => Shape { class: .Type, list: true, words: 1, first: .Word, last: .Child }
+        .TypeNamed => Shape { class: .Type, children: 1, words: 1, last: .Child }
+        .TypeRef | .TypeRefMut | .TypeRefHalf | .TypeRefMutHalf | .TypeDyn | .TypeConst => Shape { class: .Type, children: 1, last: .Child }
+        .TypeImpl => Shape { class: .Type, list: true, last: .Child }
+        .TypeInfer | .TypeNever | .TypeText => Shape { class: .Type }
+
+        .LetDeclare => Shape { class: .Stmt, children: 1, last: .Child }
+        .LetDeclareType | .LetValue => Shape { class: .Stmt, children: 2, last: .Child }
+        .LetTypeValue | .LetElse => Shape { class: .Stmt, children: 3, last: .Child }
+        .LetTypeElse => Shape { class: .Stmt, children: 4, last: .Child }
+        .LetVisible => Shape { class: .Stmt, children: 1, words: 1, first: .Word, last: .Child }
+        .Semi => Shape { class: .Stmt, children: 1, first: .Child }
+        .Empty => Shape { class: .Stmt }
+        .InnerDoc => Shape { class: .Stmt, words: 1, first: .Word }
+
+        .Fn => Shape { class: .Item, list: true, words: 2, first: .Word, last: .Child }
+        .Impl => Shape { class: .Item, list: true, words: 2, first: .Word, last: .Word }
+        .FnDeclare | .StructUnit | .StructTuple | .StructNamed | .Enum | .Trait | .TypeAlias | .Const =>
+            Shape { class: .Item, list: true, words: 3, first: .Word, last: .Word }
+        .Use => Shape { class: .Item, children: 1, words: 2, first: .Word, last: .Word }
+        .UseRename => Shape { class: .UseTree, children: 1, words: 1, first: .Child }
+        .UseGlob => Shape { class: .UseTree, children: 1, first: .Child }
+        .UseGlobAll => Shape { class: .UseTree }
+        .UseGroup => Shape { class: .UseTree, list: true, first: .Child }
+        .UseGroupAll => Shape { class: .UseTree, list: true, words: 1, first: .Word }
+
+        .Generics => Shape { class: .Group, list: true, words: 1, first: .Word, angle: true }
+        .Param => Shape { class: .Param, children: 2, first: .Child, last: .Child }
+        .ParamSelf => Shape { class: .Param }
+        .ParamMutSelf | .ParamRefSelf => Shape { class: .Param, first: .Before }
+        .ParamRefMutSelf => Shape { class: .Param, first: .TwoBefore }
+        .TypeParam => Shape { class: .TypeParam, words: 1 }
+        .TypeParamBounds | .TypeParamDefault => Shape { class: .TypeParam, list: true, words: 1, last: .Child }
+        .Bounds | .Where => Shape { class: .Group, list: true, last: .Child }
+        .Predicate => Shape { class: .Predicate, list: true, first: .Child, last: .Child }
+        .FieldDef => Shape { class: .Field, children: 1, words: 1, last: .Child }
+        .FieldDefVisible => Shape { class: .Field, children: 1, words: 2, first: .Word, last: .Child }
+        .TupleFieldVisible => Shape { class: .Field, children: 1, words: 1, first: .Word, last: .Child }
+        .Variant => Shape { class: .Variant, words: 1 }
+        .VariantTuple | .VariantNamed => Shape { class: .Variant, list: true, words: 2, first: .Word }
+
+        .Attributed => Shape { class: .Group, list: true, first: .Child, last: .Child }
+        .Doc => Shape { class: .Attribute, words: 1, first: .Word }
+        .Attribute => Shape { class: .Attribute, children: 1, words: 1, first: .Word }
+        .MetaValue => Shape { class: .Meta, children: 1, words: 1, last: .Child }
+        .MetaList => Shape { class: .Meta, list: true, words: 2, first: .Word }
+    }
+}
+
+priv const KINDS: u64 = std.arena.Ordinal.index(Kind.MetaList) + 1
+
+/// `shape` of every kind, by number.
+priv const SHAPES: [Shape; 256] = build_shapes()
+
+priv fn build_shapes() -> [Shape; 256] {
+    let shapes: [Shape; 256] = [shape(.Error); 256]
+    for i in 0..KINDS { shapes[i] = shape(std.arena.Ordinal.of(i)) }
+    shapes
+}

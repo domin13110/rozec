@@ -1,0 +1,273 @@
+/// Building a tree, bottom-up: a recursive descent parser makes each node when it has its children, and
+/// gets its id. Each file with an enum to read also has the functions that make those nodes.
+///
+/// **Order.** Children are made in source order, and a node right after its last child. That is what a
+/// parser does anyway. If the last child isn't the last node that was made, it traps.
+///
+/// **Lists** need no memory of their own, only a stack that all lists share:
+///
+///     let args = b.open()              // after the callee
+///     while .. { b.add(args, expr(..)) }
+///     b.call(callee, args, close)      // takes them off the stack
+///
+/// Only add to the list that was opened last and isn't closed yet. Adding to an outer one isn't noticed: the child
+/// would end up in the inner one.
+///
+/// **Wrong guesses.** `b.mark()` before guessing, and `b.rewind(mark)` drops everything made since then. It
+/// costs nothing. There is no way to turn a node into another one, and no need: the parser can go back to the
+/// token where it was at the mark and read a pattern instead. Assignments don't need that either, as the left
+/// side of `(a, _) = b` stays an expression, like in rustc.
+///
+/// **Errors.** What can't be parsed becomes an `error` node. It can be a path, expression, pattern,
+/// type, statement, item, `use` tree or what is in an attribute, has its exact tokens and can hold what was made before it went wrong.
+///
+/// **Limits.** A file has at most 2^24 tokens, which `Builder.new` checks. That bounds the rest: nodes and links
+/// would need more than 250 for every token to run out of their 32 bits. `finish` checks that too.
+namespace ast
+
+pub const MAX_TOKENS: u64 = 1 << 24
+
+/// The file has more than `MAX_TOKENS` tokens, so positions don't fit.
+@derive(Copy, Eq)
+pub struct TooManyTokens {}
+
+pub struct Builder {
+    priv nodes: Vec<Row>
+    priv extra: Vec<u32>
+    /// The children of all open lists.
+    priv open: Vec<u32>
+}
+
+/// A list that is still being filled.
+@derive(Copy)
+pub struct Pending<T> {
+    priv from: u32
+    priv _of: Option<Id<T>> = .None
+}
+
+/// How much there was at some point.
+@derive(Copy)
+pub struct Mark {
+    priv nodes: u64
+    priv extra: u64
+    priv open: u64
+}
+
+/// For a file with so many tokens, including the last one, `Eof`.
+pub fn Builder.new(tokens: u64) -> Builder fails { TooManyTokens } {
+    if tokens > MAX_TOKENS { fail TooManyTokens {} }
+    // A little more than the examples need. `finish` gives back what is left.
+    Builder { nodes: Vec.with_capacity(tokens * 5 / 8), extra: Vec.with_capacity(tokens * 7 / 16), open: [] }
+}
+
+@inline
+pub fn Builder.mark(b: Builder) -> Mark { Mark { nodes: b.nodes.len(), extra: b.extra.len(), open: b.open.len() } }
+
+/// Drops everything that was made and added after `mark`. Those ids can't be used any more.
+pub fn Builder.rewind(mut b: Builder, mark: Mark) {
+    assert mark.nodes <= b.nodes.len() && mark.extra <= b.extra.len() && mark.open <= b.open.len()
+    b.nodes.truncate(mark.nodes)
+    b.extra.truncate(mark.extra)
+    b.open.truncate(mark.open)
+}
+
+@inline
+pub fn Builder.open<T>(b: Builder) -> Pending<T> { Pending<T> { from: b.open.len().to_u32() } }
+
+@inline
+pub fn Builder.add<T>(mut b: Builder, list: Pending<T>, id: Id<T>) { b.open.push(id.raw) }
+
+/// How many there are in the innermost open list.
+@inline
+pub fn Builder.count<T>(b: Builder, list: Pending<T>) -> u64 { b.open.len() - list.from.to_u64() }
+
+/// The tree of the file, when all of it is built.
+pub fn Builder.finish(move b: Builder, stmts: Pending<Stmt>, eof: u32) -> Tree {
+    let _ = many(mut b, .File, eof, [], FEW, stmts.from, FEW)
+    assert b.open.is_empty()
+    assert b.nodes.len() <= std.u32.MAX.to_u64() && b.extra.len() <= std.u32.MAX.to_u64()
+    Tree { nodes: fitted(move b.nodes), extra: fitted(move b.extra) }
+}
+
+/// Gives back spare room, if it is worth copying everything.
+priv fn fitted<T: std.Copy>(move v: Vec<T>) -> Vec<T> {
+    if v.cap() <= v.len() + v.len() / 8 { return v }
+    let exact: Vec<T> = Vec.with_capacity(v.len())
+    exact.append_copy(v)
+    exact
+}
+
+/// What has an `Error` variant.
+priv trait CanFail {}
+impl CanFail for Path {}
+impl CanFail for Expr {}
+impl CanFail for Pat {}
+impl CanFail for Type {}
+impl CanFail for Stmt {}
+impl CanFail for Item {}
+impl CanFail for UseTree {}
+impl CanFail for Meta {}
+
+/// Something that can't be parsed, from token `first` to `last`. `inside` is what was made of it.
+pub fn Builder.error<T: CanFail>(mut b: Builder, first: u32, last: u32, inside: Pending<Node>) -> Id<T> {
+    Id<T> { raw: many(mut b, .Error, last, [at(first)], FEW, inside.from, FEW) }
+}
+
+/// Classes that include another one. The id stays the same.
+priv trait IsExpr {}
+impl IsExpr for Path {}
+impl IsExpr for Block {}
+@inline
+pub fn Id.as_expr<T: IsExpr>(id: Id<T>) -> Id<Expr> { Id<Expr> { raw: id.raw } }
+
+priv trait IsType {}
+impl IsType for Path {}
+@inline
+pub fn Id.as_type<T: IsType>(id: Id<T>) -> Id<Type> { Id<Type> { raw: id.raw } }
+
+/// Of expressions, only literals, `-1` and ranges are patterns.
+priv trait IsPat {}
+impl IsPat for Path {}
+impl IsPat for Expr {}
+@inline
+pub fn Id.as_pat<T: IsPat>(id: Id<T>) -> Id<Pat> { Id<Pat> { raw: id.raw } }
+
+/// An expression without a `;`.
+priv trait IsStmt {}
+impl IsStmt for Expr {}
+impl IsStmt for Item {}
+@inline
+pub fn Id.as_stmt<T: IsStmt>(id: Id<T>) -> Id<Stmt> { Id<Stmt> { raw: id.raw } }
+
+/// A path in `use`, or in an attribute such as `#[test]`.
+@inline
+pub fn Id.as_use(id: Id<Path>) -> Id<UseTree> { Id<UseTree> { raw: id.raw } }
+@inline
+pub fn Id.as_meta(id: Id<Path>) -> Id<Meta> { Id<Meta> { raw: id.raw } }
+
+@inline
+pub fn Id.as_type_arg(id: Id<Type>) -> Id<TypeArg> { Id<TypeArg> { raw: id.raw } }
+
+/// A field of a tuple struct or variant without `pub`.
+@inline
+pub fn Id.as_field(id: Id<Type>) -> Id<Field> { Id<Field> { raw: id.raw } }
+
+/// A closure parameter without a type.
+@inline
+pub fn Id.as_param(id: Id<Pat>) -> Id<Param> { Id<Param> { raw: id.raw } }
+
+/// `{value}` in a template.
+@inline
+pub fn Id.as_hole(id: Id<Expr>) -> Id<Hole> { Id<Hole> { raw: id.raw } }
+
+/// The short form in `Agent { name }`, where `name` is a `Builder.name`, and in a pattern, where it is a
+/// `Builder.bind`.
+@inline
+pub fn Id.as_field_init(id: Id<Path>) -> Id<FieldInit> { Id<FieldInit> { raw: id.raw } }
+@inline
+pub fn Id.as_pat_field(id: Id<Pat>) -> Id<PatField> { Id<PatField> { raw: id.raw } }
+
+@inline
+priv fn fits(token: u32) -> bool { token.to_u64() < MAX_TOKENS }
+
+/// Whether nothing was made after this node, so that its parent needs no link to it.
+@inline
+priv fn is_last(b: Builder, raw: u32) -> bool { raw.to_u64() + 1 == b.nodes.len() }
+
+/// A first word that holds the token where a node starts. The low 8 bits are for flags.
+@inline
+priv fn at(first: u32) -> u32 {
+    assert fits(first)
+    first << 8
+}
+
+/// How much of its first token a node takes.
+@derive(Copy, Eq)
+pub enum Start {
+    Whole
+    /// Only the second byte, as the grammar split the token: the second `&` of a `&&`, `|` of a `||` or `<` of a `<<`.
+    Half
+}
+
+/// The flag of a first word for `Start.Half`.
+priv const HALF: u32 = 1
+
+@inline
+priv fn half(start: Start) -> u32 { if start == .Half { HALF } else { 0 } }
+
+@inline
+priv fn push(mut b: Builder, kind: Kind, token: u32, data: u32) -> u32 {
+    assert fits(token)
+    let raw = b.nodes.len().to_u32()
+    b.nodes.push(Row { head: (token << 8) | std.arena.Ordinal.index(kind).to_u32(), data })
+    raw
+}
+
+/// Nodes with their children right before them. `data` is their word.
+@inline
+priv fn one(mut b: Builder, kind: Kind, token: u32, data: u32, last: u32) -> u32 {
+    assert is_last(b, last)
+    push(mut b, kind, token, data)
+}
+
+@inline
+priv fn two(mut b: Builder, kind: Kind, token: u32, first: u32, last: u32) -> u32 { one(mut b, kind, token, first, last) }
+
+/// For everything else that isn't a list. `data` has the words, and then the children except the last,
+/// last to first.
+@inline
+priv fn more(mut b: Builder, kind: Kind, token: u32, data: [u32], last: u32) -> u32 {
+    let place = b.extra.len().to_u32()
+    for x in data { b.extra.push(x) }
+    one(mut b, kind, token, place, last)
+}
+
+/// Up to four children that may not be there.
+@derive(Copy)
+priv struct Few {
+    raws: [u32; 4]
+    len: u32
+}
+
+priv const FEW: Few = Few { raws: [0; 4], len: 0 }
+
+@inline
+priv fn single(raw: u32) -> Few { Few { raws: [raw, 0, 0, 0], len: 1 } }
+
+@inline
+priv fn and<T>(few: Few, id: Option<Id<T>>) -> Few {
+    let all = few
+    if id is .Some(there) {
+        all.raws[all.len.to_u64()] = there.raw
+        all.len += 1
+    }
+    all
+}
+
+/// A node that is a list: of `before`, what is open since `from`, and `after`.
+@inline
+priv fn many(mut b: Builder, kind: Kind, token: u32, words: [u32], before: Few, from: u32, after: Few) -> u32 {
+    let start = from.to_u64()
+    assert start <= b.open.len()
+    let len = before.len + (b.open.len() - start).to_u32() + after.len
+    let place = b.extra.len().to_u32()
+    b.extra.push(len)
+    for x in words { b.extra.push(x) }
+    let (x, y, z) = (before.len.to_u64(), b.open.len(), after.len.to_u64())
+    if len > 0 {
+        // The last child needs no link.
+        let last = if z > 0 { z -= 1
+            after.raws[z] } else if y > start { y -= 1
+            b.open[y] } else { x -= 1
+            before.raws[x] }
+        assert is_last(b, last)
+    }
+    while z > 0 { z -= 1
+        b.extra.push(after.raws[z]) }
+    while y > start { y -= 1
+        b.extra.push(b.open[y]) }
+    while x > 0 { x -= 1
+        b.extra.push(before.raws[x]) }
+    b.open.truncate(start)
+    push(mut b, kind, token, place)
+}

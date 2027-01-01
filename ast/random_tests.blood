@@ -1,0 +1,1666 @@
+/// Builds random trees the way a parser would, next to a plain copy of what they should say, and reads
+/// them back with `Tree.get`. Between them, they use every kind of node.
+namespace ast
+
+/// What a node should say. `words` are its names, flags and numbers, and how long its lists are.
+@derive(Eq)
+priv struct Want {
+    kind: Kind
+    token: u32
+    span: Span
+    words: Vec<u32>
+    kids: Vec<Want>
+}
+
+priv struct Gen {
+    b: Builder
+    random: std.rand.Rng
+    /// The next token. Nodes take tokens in the order of the grammar.
+    next: u32
+    /// Groups, which no enum has, and where they are.
+    groups: Vec<(Id<Node>, Span)>
+}
+
+priv fn Gen.token(mut g: Gen) -> u32 { g.next += 1
+    g.next - 1 }
+
+priv fn Gen.below(mut g: Gen, n: u64) -> u64 { g.random.below(n) }
+priv fn Gen.coin(mut g: Gen) -> bool { g.random.below(2) == 0 }
+priv fn Gen.word(mut g: Gen) -> names.Name { names.Name { id: g.random.below(1 << 32).to_u32() } }
+priv fn Gen.vis(mut g: Gen) -> Vis { std.arena.Ordinal.of(g.random.below(5)) }
+/// Mostly 0, 1 and 2, sometimes many.
+priv fn Gen.len(mut g: Gen, depth: u64) -> u64 { if depth == 0 { 0 } else if g.random.below(12) == 0 { 3 + g.random.below(30) } else { g.random.below(4) } }
+
+priv fn whole(first: u32, last: u32) -> Span { Span { first, last, skip: 0, take: 0 } }
+priv fn from_to(a: Span, b: Span) -> Span { Span { first: a.first, last: b.last, skip: a.skip, take: b.take } }
+priv fn bit(x: bool) -> u32 { if x { 1 } else { 0 } }
+
+/// A `>` after what came last, sometimes in the same token.
+priv fn Gen.close_angle(mut g: Gen, before: Span) -> Span {
+    if before.take > 0 && before.last + 1 == g.next && g.coin() { return Span { first: 0, last: before.last, skip: 0, take: before.take + 1 } }
+    Span { first: 0, last: g.token(), skip: 0, take: 1 }
+}
+
+priv fn Gen.path(mut g: Gen, depth: u64) -> (Id<Path>, Want) {
+    let choice = g.below(if depth == 0 { 6 } else { 11 })
+    if choice < 6 {
+        let token = g.token()
+        let name = g.word()
+        let (id, kind): (Id<Path>, Kind) = match choice {
+            0 => (g.b.self_value(token), .SelfValue)
+            1 => (g.b.self_type(token), .SelfType)
+            2 => (g.b.super_path(token), .Super)
+            3 => (g.b.crate_path(token), .Crate)
+            _ => (g.b.name(token, name), .Name)
+        }
+        return (id, Want { kind, token, span: whole(token, token), words: if kind == .Name { [name.id] } else { [] }, kids: [] })
+    }
+    if choice == 6 {
+        let open = g.token()
+        let (ty, want_ty) = g.ty(depth - 1)
+        let end = want_ty.span
+        let kids: Vec<Want> = [want_ty]
+        let as_trait: Option<Id<Path>> = .None
+        if g.coin() {
+            let _ = g.token()
+            let (path, want) = g.path(depth - 1)
+            as_trait = .Some(path)
+            end = want.span
+            kids.push(want)
+        }
+        let close = g.close_angle(end)
+        let start: Start = if g.coin() { .Half } else { .Whole }
+        let id = g.b.qualified(open, start, ty, as_trait, close.last)
+        return (id, Want { kind: .Qualified, token: close.last, span: Span { first: open, last: close.last, skip: half(start), take: close.take }, words: [], kids })
+    }
+    let (base, want) = g.path(depth - 1)
+    let start = want.span
+    if choice < 9 {
+        let _ = g.token()
+        let token = g.token()
+        let name = g.word()
+        return (g.b.scoped(base, token, name), Want { kind: .Scoped, token, span: from_to(start, whole(token, token)), words: [name.id], kids: [want] })
+    }
+    let (id, want) = g.generic(base, move want, depth)
+    (id, want)
+}
+
+/// Type arguments after `base`.
+priv fn Gen.generic(mut g: Gen, base: Id<Path>, move want_base: Want, depth: u64) -> (Id<Path>, Want) {
+    let _ = g.token()
+    let start = want_base.span
+    let end = whole(0, 0)
+    let kids: Vec<Want> = [want_base]
+    let args = g.b.open<TypeArg>()
+    for _ in 0..g.len(depth) {
+        let (arg, want) = g.type_arg(depth - 1)
+        g.b.add(args, arg)
+        end = want.span
+        kids.push(want)
+        if g.coin() { let _ = g.token() }
+    }
+    let close = g.close_angle(end)
+    (g.b.generic(base, args, close.last), Want { kind: .Generic, token: close.last, span: from_to(start, close), words: [kids.len().to_u32() - 1], kids })
+}
+
+priv fn Gen.type_arg(mut g: Gen, depth: u64) -> (Id<TypeArg>, Want) {
+    let choice = g.below(8)
+    if choice > 1 {
+        let (ty, want) = g.ty(depth)
+        return (ty.as_type_arg(), want)
+    }
+    let (name, want) = g.path(0)
+    let token = g.token()
+    if choice == 0 {
+        let (ty, want_ty) = g.ty(depth)
+        return (g.b.arg_equals(name, token, ty), Want { kind: .ArgEquals, token, span: from_to(want.span, want_ty.span), words: [], kids: [want, want_ty] })
+    }
+    let (bounds, kids) = g.bounds(depth)
+    let end = if kids.len() > 0 { kids[kids.len() - 1].span } else { want.span }
+    let all: Vec<Want> = [want]
+    all.append_move(kids)
+    (g.b.arg_bounds(name, token, bounds), Want { kind: .ArgBounds, token, span: from_to(all[0].span, end), words: [all.len().to_u32() - 1], kids: all })
+}
+
+priv fn Gen.bounds(mut g: Gen, depth: u64) -> (Pending<Path>, Vec<Want>) {
+    let list = g.b.open<Path>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        let (path, want) = g.path(depth - 1)
+        g.b.add(list, path)
+        kids.push(want)
+        let _ = g.token()
+    }
+    (list, kids)
+}
+
+priv fn Gen.ty(mut g: Gen, depth: u64) -> (Id<Type>, Want) {
+    let choice = g.below(if depth == 0 { 5 } else { 20 })
+    if choice < 2 || choice >= 14 {
+        let (path, want) = g.path(depth)
+        return (path.as_type(), want)
+    }
+    let token = g.token()
+    if choice < 5 {
+        let (id, kind): (Id<Type>, Kind) = match choice {
+            2 => (g.b.type_infer(token), .TypeInfer)
+            3 => (g.b.type_never(token), .TypeNever)
+            _ => (g.b.type_text(token), .TypeText)
+        }
+        return (id, Want { kind, token, span: whole(token, token), words: [], kids: [] })
+    }
+    match choice {
+        5 | 6 => {
+            let (ty, want) = g.ty(depth - 1)
+            let close = g.token()
+            let id = if choice == 5 { g.b.type_list(token, ty, close) } else { g.b.type_paren(token, ty, close) }
+            (id, Want { kind: if choice == 5 { .TypeList } else { .TypeParen }, token: close, span: whole(token, close), words: [], kids: [want] })
+        }
+        7 => {
+            let (items, kids) = g.types(depth, false)
+            let close = g.token()
+            (g.b.type_tuple(token, items, close), Want { kind: .TypeTuple, token: close, span: whole(token, close), words: [], kids })
+        }
+        8 => {
+            let (params, kids) = g.types(depth, true)
+            let count = kids.len().to_u32()
+            let close = g.token()
+            let end = whole(close, close)
+            let result: Option<Id<Type>> = .None
+            if g.coin() {
+                let (ty, want) = g.ty(depth - 1)
+                result = .Some(ty)
+                end = want.span
+                kids.push(want)
+            }
+            (g.b.type_fn(token, params, close, result), Want { kind: .TypeFn, token: close, span: from_to(whole(token, token), end), words: [count], kids })
+        }
+        9 | 10 => {
+            let start: Start = if g.coin() { .Half } else { .Whole }
+            let is_mut = g.coin()
+            let (ty, want) = g.ty(depth - 1)
+            (g.b.type_ref(token, start, is_mut, ty), Want { kind: .TypeRef, token, span: from_to(Span { first: token, last: 0, skip: half(start), take: 0 }, want.span), words: [bit(is_mut)], kids: [want] })
+        }
+        11 => {
+            let (bounds, kids) = g.bounds(depth)
+            let end = if kids.len() > 0 { kids[kids.len() - 1].span } else { whole(token, token) }
+            (g.b.type_impl(token, bounds), Want { kind: .TypeImpl, token, span: from_to(whole(token, token), end), words: [], kids })
+        }
+        12 => {
+            let (path, want) = g.path(depth - 1)
+            (g.b.type_dyn(token, path), Want { kind: .TypeDyn, token, span: from_to(whole(token, token), want.span), words: [], kids: [want] })
+        }
+        _ => {
+            let (block, want) = g.block(depth - 1)
+            (g.b.type_const(token, block), Want { kind: .TypeConst, token, span: from_to(whole(token, token), want.span), words: [], kids: [want] })
+        }
+    }
+}
+
+priv fn Gen.types(mut g: Gen, depth: u64, named: bool) -> (Pending<Type>, Vec<Want>) {
+    let list = g.b.open<Type>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        if named && g.coin() {
+            let token = g.token()
+            let name = g.word()
+            let (ty, want) = g.ty(depth - 1)
+            g.b.add(list, g.b.type_named(token, name, ty))
+            kids.push(Want { kind: .TypeNamed, token, span: from_to(whole(token, token), want.span), words: [name.id], kids: [want] })
+        } else {
+            let (ty, want) = g.ty(depth - 1)
+            g.b.add(list, ty)
+            kids.push(want)
+        }
+        let _ = g.token()
+    }
+    (list, kids)
+}
+
+priv fn Gen.pat(mut g: Gen, depth: u64) -> (Id<Pat>, Want) {
+    match g.below(if depth == 0 { 5 } else { 13 }) {
+        0 => {
+            let token = g.token()
+            if g.coin() { (g.b.wild(token), Want { kind: .PatWild, token, span: whole(token, token), words: [], kids: [] }) }
+            else { (g.b.rest(token), Want { kind: .PatRest, token, span: whole(token, token), words: [], kids: [] }) }
+        }
+        1 | 2 => g.bind()
+        3 => {
+            let token = g.token()
+            (g.b.int(token).as_pat(), Want { kind: .Int, token, span: whole(token, token), words: [], kids: [] })
+        }
+        4 => {
+            let (path, want) = g.path(depth)
+            (path.as_pat(), want)
+        }
+        5 => {
+            let is_mut = g.coin()
+            let first = g.next
+            if is_mut { let _ = g.token() }
+            let token = g.token()
+            let name = g.word()
+            let (sub, want) = g.pat(depth - 1)
+            (g.b.bind_at(is_mut, token, name, sub), Want { kind: .PatBindAt, token, span: from_to(whole(first, first), want.span), words: [bit(is_mut), name.id], kids: [want] })
+        }
+        6 => {
+            let (path, want) = g.path(depth - 1)
+            let (items, more) = g.pats(depth)
+            let close = g.token()
+            let kids: Vec<Want> = [want]
+            kids.append_move(more)
+            (g.b.pat_tuple_struct(path, items, close), Want { kind: .PatTupleStruct, token: close, span: from_to(kids[0].span, whole(close, close)), words: [], kids })
+        }
+        7 => {
+            let (path, want) = g.path(depth - 1)
+            let start = want.span
+            let kids: Vec<Want> = [want]
+            let fields = g.b.open<PatField>()
+            for _ in 0..g.len(depth) {
+                if g.coin() {
+                    let (pat, want) = g.bind()
+                    g.b.add(fields, pat.as_pat_field())
+                    kids.push(want)
+                } else {
+                    let token = g.token()
+                    let name = g.word()
+                    let (pat, want) = g.pat(depth - 1)
+                    g.b.add(fields, g.b.pat_field(token, name, pat))
+                    kids.push(Want { kind: .PatField, token, span: from_to(whole(token, token), want.span), words: [name.id], kids: [want] })
+                }
+            }
+            let has_rest = g.coin()
+            let close = g.token()
+            (g.b.pat_struct(path, fields, has_rest, close), Want { kind: .PatStruct, token: close, span: from_to(start, whole(close, close)), words: [bit(has_rest)], kids })
+        }
+        8 | 9 => {
+            let is_list = g.coin()
+            let open = g.token()
+            let (items, kids) = g.pats(depth)
+            let close = g.token()
+            let id = if is_list { g.b.pat_list(open, items, close) } else { g.b.pat_tuple(open, items, close) }
+            (id, Want { kind: if is_list { .PatList } else { .PatTuple }, token: close, span: whole(open, close), words: [], kids })
+        }
+        10 => {
+            let (items, kids) = g.pats(depth)
+            let token = g.token()
+            let span = if kids.len() > 0 { from_to(kids[0].span, kids[kids.len() - 1].span) } else { whole(token, token) }
+            (g.b.pat_or(token, items), Want { kind: .PatOr, token, span, words: [], kids })
+        }
+        11 => {
+            let open = g.token()
+            let (pat, want) = g.pat(depth - 1)
+            let close = g.token()
+            (g.b.pat_paren(open, pat, close), Want { kind: .PatParen, token: close, span: whole(open, close), words: [], kids: [want] })
+        }
+        _ => {
+            let (value, want) = g.range(0)
+            (value.as_pat(), want)
+        }
+    }
+}
+
+priv fn Gen.bind(mut g: Gen) -> (Id<Pat>, Want) {
+    let is_mut = g.coin()
+    let first = g.next
+    if is_mut { let _ = g.token() }
+    let token = g.token()
+    let name = g.word()
+    (g.b.bind(is_mut, token, name), Want { kind: .PatBind, token, span: whole(first, token), words: [bit(is_mut), name.id], kids: [] })
+}
+
+priv fn Gen.pats(mut g: Gen, depth: u64) -> (Pending<Pat>, Vec<Want>) {
+    let list = g.b.open<Pat>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        let (pat, want) = g.pat(depth - 1)
+        g.b.add(list, pat)
+        kids.push(want)
+    }
+    (list, kids)
+}
+
+priv fn Gen.range(mut g: Gen, depth: u64) -> (Id<Expr>, Want) {
+    let kids: Vec<Want> = []
+    let start: Option<Id<Expr>> = .None
+    let end: Option<Id<Expr>> = .None
+    let has_start = g.coin()
+    if has_start {
+        let (value, want) = g.expr(depth)
+        start = .Some(value)
+        kids.push(want)
+    }
+    let token = g.token()
+    let span = whole(token, token)
+    if has_start { span = from_to(kids[0].span, span) }
+    let has_end = g.coin()
+    if has_end {
+        let (value, want) = g.expr(depth)
+        end = .Some(value)
+        span = from_to(span, want.span)
+        kids.push(want)
+    }
+    let is_inclusive = has_end && g.coin()
+    (g.b.range(start, token, is_inclusive, end), Want { kind: .Range, token, span, words: [bit(has_start), bit(has_end), bit(is_inclusive)], kids })
+}
+
+priv fn Gen.exprs(mut g: Gen, depth: u64) -> (Pending<Expr>, Vec<Want>) {
+    let list = g.b.open<Expr>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        let (value, want) = g.expr(depth - 1)
+        g.b.add(list, value)
+        kids.push(want)
+        let _ = g.token()
+    }
+    (list, kids)
+}
+
+priv const OPS: [BinaryOp; 18] = [.Add, .Sub, .Mul, .Div, .Rem, .BitAnd, .BitOr, .BitXor, .Shl, .Shr, .And, .Or, .Equal, .NotEqual, .Less, .LessEqual, .Greater, .GreaterEqual]
+
+priv fn place(op: BinaryOp) -> u32 {
+    for i in 0..OPS.len() { if OPS[i] == op { return i.to_u32() } }
+    99
+}
+
+priv fn Gen.expr(mut g: Gen, depth: u64) -> (Id<Expr>, Want) {
+    let choice = g.below(if depth == 0 { 10 } else { 44 })
+    if choice < 7 {
+        let token = g.token()
+        let (id, kind): (Id<Expr>, Kind) = match choice {
+            0 | 1 => (g.b.int(token), .Int)
+            2 => (g.b.float(token), .Float)
+            3 => (g.b.string(token), .Str)
+            4 => (g.b.boolean(token, true), .True)
+            5 => (g.b.boolean(token, false), .False)
+            _ => (g.b.underscore(token), .Underscore)
+        }
+        return (id, Want { kind, token, span: whole(token, token), words: [], kids: [] })
+    }
+    match choice {
+        7 | 8 | 9 => {
+            let (path, want) = g.path(depth)
+            (path.as_expr(), want)
+        }
+        10 => {
+            let first = g.token()
+            let last = first
+            let kids: Vec<Want> = []
+            let holes = g.b.open<Hole>()
+            for _ in 0..g.len(depth) {
+                let (value, want) = g.expr(depth - 1)
+                let span = want.span
+                let format: Format = match g.below(4) {
+                    0 => .Display
+                    1 => .Debug
+                    2 => .PrettyDebug
+                    _ => .Other { first: g.next + 1, last: g.next + 2 }
+                }
+                let end = g.next - 1
+                if format != .Display {
+                    let tokens: u64 = if format == .Debug { 2 } else { 3 }
+                    for _ in 0..tokens { end = g.token() }
+                    let (kind, words): (Kind, Vec<u32>) = match format {
+                        .Debug => (.HoleDebug, [])
+                        .PrettyDebug => (.HolePretty, [])
+                        _ => (.HoleFormat, [end - 1, end])
+                    }
+                    want = Want { kind, token: end, span: from_to(span, whole(end, end)), words, kids: [want] }
+                }
+                g.b.add(holes, g.b.hole(value, format, end))
+                kids.push(want)
+                last = g.token()
+            }
+            (g.b.template(first, holes, last), Want { kind: .Template, token: last, span: whole(first, last), words: [], kids })
+        }
+        11 | 12 => {
+            let open = g.token()
+            let (items, kids) = g.exprs(depth)
+            let close = g.token()
+            let id = if choice == 11 { g.b.list(open, items, close) } else { g.b.tuple(open, items, close) }
+            (id, Want { kind: if choice == 11 { .List } else { .Tuple }, token: close, span: whole(open, close), words: [], kids })
+        }
+        13 => {
+            let open = g.token()
+            let (value, want) = g.expr(depth - 1)
+            let _ = g.token()
+            let (len, want_len) = g.expr(depth - 1)
+            let close = g.token()
+            (g.b.repeat(open, value, len, close), Want { kind: .Repeat, token: close, span: whole(open, close), words: [], kids: [want, want_len] })
+        }
+        14 => {
+            let open = g.token()
+            let (value, want) = g.expr(depth - 1)
+            let close = g.token()
+            (g.b.paren(open, value, close), Want { kind: .Paren, token: close, span: whole(open, close), words: [], kids: [want] })
+        }
+        15 => {
+            let (path, want) = g.path(depth - 1)
+            let start = want.span
+            let kids: Vec<Want> = [want]
+            let fields = g.b.open<FieldInit>()
+            for _ in 0..g.len(depth) {
+                let token = g.token()
+                let name = g.word()
+                if g.coin() {
+                    g.b.add(fields, g.b.name(token, name).as_field_init())
+                    kids.push(Want { kind: .Name, token, span: whole(token, token), words: [name.id], kids: [] })
+                } else {
+                    let (value, want) = g.expr(depth - 1)
+                    g.b.add(fields, g.b.field_init(token, name, value))
+                    kids.push(Want { kind: .FieldInit, token, span: from_to(whole(token, token), want.span), words: [name.id], kids: [want] })
+                }
+            }
+            let count = kids.len().to_u32() - 1
+            let base: Option<Id<Expr>> = .None
+            if g.coin() {
+                let (value, want) = g.expr(depth - 1)
+                base = .Some(value)
+                kids.push(want)
+            }
+            let close = g.token()
+            (g.b.struct_expr(path, fields, base, close), Want { kind: .Struct, token: close, span: from_to(start, whole(close, close)), words: [count], kids })
+        }
+        16 | 17 => {
+            let (callee, want) = g.expr(depth - 1)
+            let (args, more) = g.exprs(depth)
+            let close = g.token()
+            let kids: Vec<Want> = [want]
+            kids.append_move(more)
+            (g.b.call(callee, args, close), Want { kind: .Call, token: close, span: from_to(kids[0].span, whole(close, close)), words: [], kids })
+        }
+        18 | 19 => {
+            let (receiver, want) = g.expr(depth - 1)
+            let start = want.span
+            let _ = g.token()
+            let token = g.token()
+            let name = g.word()
+            let kids: Vec<Want> = [want]
+            let words: Vec<u32> = [name.id, token]
+            let close: u32 = 0
+            let id = if choice == 18 {
+                let (args, more) = g.exprs(depth)
+                close = g.token()
+                words.push(0)
+                kids.append_move(more)
+                g.b.method_call(receiver, name, args, close)
+            } else {
+                let base = g.b.name(token, name)
+                let (generic, want) = g.generic(base, Want { kind: .Name, token, span: whole(token, token), words: [], kids: [] }, depth)
+                let type_args = want.kids
+                words.push(type_args.len().to_u32() - 1)
+                for i in 1..type_args.len() { kids.push(type_args[i].clone()) }
+                let (args, more) = g.exprs(depth)
+                close = g.token()
+                kids.append_move(more)
+                g.b.method_call_generic(receiver, generic, args, close)
+            }
+            (id, Want { kind: .MethodCall, token: close, span: from_to(start, whole(close, close)), words, kids })
+        }
+        20 | 21 | 22 => {
+            let (base, want) = g.expr(depth - 1)
+            let token = g.token()
+            let name = g.word()
+            let (id, kind, words): (Id<Expr>, Kind, Vec<u32>) = match choice {
+                20 => (g.b.field(base, token, name), .Field, [name.id])
+                21 => (g.b.tuple_field(base, token, name.id), .TupleField, [name.id])
+                _ => (g.b.try_expr(base, token), .Try, [])
+            }
+            (id, Want { kind, token, span: from_to(want.span, whole(token, token)), words, kids: [want] })
+        }
+        23 => {
+            let (base, want) = g.expr(depth - 1)
+            let (index, want_index) = g.expr(depth - 1)
+            let close = g.token()
+            (g.b.index(base, index, close), Want { kind: .Index, token: close, span: from_to(want.span, whole(close, close)), words: [], kids: [want, want_index] })
+        }
+        24 => {
+            let token = g.token()
+            let (op, kind): (UnaryOp, Kind) = match g.below(3) { 0 => (.Neg, .Neg), 1 => (.Not, .Not), _ => (.Deref, .Deref) }
+            let (value, want) = g.expr(depth - 1)
+            (g.b.unary(op, token, value), Want { kind, token, span: from_to(whole(token, token), want.span), words: [], kids: [want] })
+        }
+        25 => {
+            let token = g.token()
+            let start: Start = if g.coin() { .Half } else { .Whole }
+            let is_mut = g.coin()
+            let (value, want) = g.expr(depth - 1)
+            (g.b.reference(token, start, is_mut, value), Want { kind: .Ref, token, span: from_to(Span { first: token, last: 0, skip: half(start), take: 0 }, want.span), words: [bit(is_mut)], kids: [want] })
+        }
+        26 | 27 | 28 => {
+            let (left, want_left) = g.expr(depth - 1)
+            let token = g.token()
+            let (right, want_right) = g.expr(depth - 1)
+            let i = g.below(if choice == 27 { 10 } else { 18 })
+            let (id, kind, words): (Id<Expr>, Kind, Vec<u32>) = match choice {
+                26 => (g.b.binary(OPS[i], left, token, right), .Add, [i.to_u32()])
+                27 => (g.b.assign_op(OPS[i], left, token, right), .AssignAdd, [i.to_u32()])
+                _ => (g.b.assign(left, token, right), .Assign, [])
+            }
+            (id, Want { kind, token, span: from_to(want_left.span, want_right.span), words, kids: [want_left, want_right] })
+        }
+        29 => g.range(depth - 1)
+        30 => {
+            let token = g.token()
+            let (pat, want) = g.pat(depth - 1)
+            let (value, want_value) = g.expr(depth - 1)
+            (g.b.let_expr(token, pat, value), Want { kind: .Let, token, span: from_to(whole(token, token), want_value.span), words: [], kids: [want, want_value] })
+        }
+        31 | 32 => {
+            let token = g.token()
+            let (condition, want) = g.expr(depth - 1)
+            let (then, want_then) = g.block(depth - 1)
+            let end = want_then.span
+            let kids: Vec<Want> = [want, want_then]
+            if choice == 31 { return (g.b.while_expr(token, condition, then), Want { kind: .While, token, span: from_to(whole(token, token), end), words: [], kids }) }
+            let otherwise: Option<Id<Expr>> = .None
+            if g.coin() {
+                let (value, want) = g.expr(depth - 1)
+                otherwise = .Some(value)
+                end = want.span
+                kids.push(want)
+            }
+            (g.b.if_expr(token, condition, then, otherwise), Want { kind: .If, token, span: from_to(whole(token, token), end), words: [], kids })
+        }
+        33 => {
+            let token = g.token()
+            let (body, want) = g.block(depth - 1)
+            (g.b.loop_expr(token, body), Want { kind: .Loop, token, span: from_to(whole(token, token), want.span), words: [], kids: [want] })
+        }
+        34 => {
+            let token = g.token()
+            let (pat, want_pat) = g.pat(depth - 1)
+            let (iter, want_iter) = g.expr(depth - 1)
+            let (body, want) = g.block(depth - 1)
+            (g.b.for_expr(token, pat, iter, body), Want { kind: .For, token, span: from_to(whole(token, token), want.span), words: [], kids: [want_pat, want_iter, want] })
+        }
+        35 => {
+            let token = g.token()
+            let name = g.word()
+            let (body, want) = g.expr(depth - 1)
+            (g.b.labeled(token, name, body), Want { kind: .Labeled, token, span: from_to(whole(token, token), want.span), words: [name.id], kids: [want] })
+        }
+        36 => {
+            let token = g.token()
+            let (value, want) = g.expr(depth - 1)
+            let kids: Vec<Want> = [want]
+            let arms = g.b.open<Arm>()
+            for _ in 0..g.len(depth) {
+                let (pat, want_pat) = g.pat(depth - 1)
+                let start = want_pat.span
+                let parts: Vec<Want> = [want_pat]
+                let guard: Option<Id<Expr>> = .None
+                if g.coin() {
+                    let (value, want) = g.expr(depth - 1)
+                    guard = .Some(value)
+                    parts.push(want)
+                }
+                let token = g.token()
+                let (body, want) = g.expr(depth - 1)
+                let end = want.span
+                parts.push(want)
+                g.b.add(arms, g.b.arm(pat, guard, token, body))
+                kids.push(Want { kind: .Arm, token, span: from_to(start, end), words: [], kids: parts })
+            }
+            let close = g.token()
+            (g.b.match_expr(token, value, arms, close), Want { kind: .Match, token: close, span: whole(token, close), words: [], kids })
+        }
+        37 => {
+            let token = g.token()
+            let start: Start = if g.coin() { .Half } else { .Whole }
+            let is_move = g.coin()
+            let (params, kids) = g.params(depth, true)
+            let count = kids.len().to_u32()
+            let result: Option<Id<Type>> = .None
+            if g.coin() {
+                let (ty, want) = g.ty(depth - 1)
+                result = .Some(ty)
+                kids.push(want)
+            }
+            let (body, want) = g.expr(depth - 1)
+            let end = want.span
+            kids.push(want)
+            (g.b.closure(token, start, is_move, params, result, body), Want { kind: .Closure, token, span: from_to(Span { first: token, last: 0, skip: half(start), take: 0 }, end), words: [bit(is_move), count], kids })
+        }
+        38 => {
+            let (block, want) = g.block(depth - 1)
+            (block.as_expr(), want)
+        }
+        39 | 40 => {
+            let token = g.token()
+            let end = whole(token, token)
+            let label: Option<names.Name> = .None
+            let words: Vec<u32> = []
+            if g.coin() {
+                let name = g.word()
+                label = .Some(name)
+                words.push(name.id)
+                let after = g.token()
+                end = whole(after, after)
+            }
+            if choice == 40 { return (g.b.continue_expr(token, label), Want { kind: .Continue, token, span: from_to(whole(token, token), end), words, kids: [] }) }
+            let kids: Vec<Want> = []
+            let value: Option<Id<Expr>> = .None
+            if g.coin() {
+                let (id, want) = g.expr(depth - 1)
+                value = .Some(id)
+                end = want.span
+                kids.push(want)
+            }
+            (g.b.break_expr(token, label, value), Want { kind: .Break, token, span: from_to(whole(token, token), end), words, kids })
+        }
+        41 | 42 => {
+            let token = g.token()
+            if choice == 41 { return (g.b.return_expr(token, .None), Want { kind: .Return, token, span: whole(token, token), words: [], kids: [] }) }
+            let (value, want) = g.expr(depth - 1)
+            (g.b.return_expr(token, .Some(value)), Want { kind: .Return, token, span: from_to(whole(token, token), want.span), words: [], kids: [want] })
+        }
+        _ => {
+            let (first, inside, last, want) = g.broken(depth)
+            (g.b.error(first, last, inside), want)
+        }
+    }
+}
+
+/// Something that couldn't be parsed.
+priv fn Gen.broken(mut g: Gen, depth: u64) -> (u32, Pending<Node>, u32, Want) {
+    let first = g.token()
+    let inside = g.b.open<Node>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        let (value, want) = g.expr(depth - 1)
+        g.b.add(inside, value.node())
+        kids.push(want)
+    }
+    let last = g.token()
+    (first, inside, last, Want { kind: .Error, token: last, span: whole(first, last), words: [], kids })
+}
+
+priv fn Gen.params(mut g: Gen, depth: u64, closure: bool) -> (Pending<Param>, Vec<Want>) {
+    let list = g.b.open<Param>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        if closure && g.coin() {
+            let (pat, want) = g.pat(depth - 1)
+            g.b.add(list, pat.as_param())
+            kids.push(want)
+        } else if g.below(4) == 0 {
+            let is_ref = g.coin()
+            let is_mut = g.coin()
+            let first = g.next
+            if is_ref { let _ = g.token() }
+            if is_mut { let _ = g.token() }
+            let token = g.token()
+            g.b.add(list, g.b.receiver(if is_ref { if is_mut { .RefMut } else { .Ref } } else if is_mut { .MutValue } else { .Value }, token))
+            kids.push(Want { kind: .ParamSelf, token, span: whole(first, token), words: [bit(is_ref), bit(is_mut)], kids: [] })
+        } else {
+            let (pat, want) = g.pat(depth - 1)
+            let token = g.token()
+            let (ty, want_ty) = g.ty(depth - 1)
+            g.b.add(list, g.b.param(pat, token, ty))
+            kids.push(Want { kind: .Param, token, span: from_to(want.span, want_ty.span), words: [], kids: [want, want_ty] })
+        }
+        let _ = g.token()
+    }
+    (list, kids)
+}
+
+priv fn Gen.block(mut g: Gen, depth: u64) -> (Id<Block>, Want) {
+    let open = g.token()
+    let (stmts, kids, has_value) = g.stmts(depth)
+    let close = g.token()
+    (g.b.block(open, stmts, close), Want { kind: .Block, token: close, span: whole(open, close), words: [bit(has_value)], kids })
+}
+
+/// Also whether the last one is an expression without a `;`.
+priv fn Gen.stmts(mut g: Gen, depth: u64) -> (Pending<Stmt>, Vec<Want>, bool) {
+    let list = g.b.open<Stmt>()
+    let kids: Vec<Want> = []
+    let has_value = false
+    for _ in 0..g.len(depth) {
+        let (stmt, want, is_value) = g.stmt(depth - 1)
+        g.b.add(list, stmt)
+        kids.push(want)
+        has_value = is_value
+    }
+    (list, kids, has_value)
+}
+
+priv fn Gen.stmt(mut g: Gen, depth: u64) -> (Id<Stmt>, Want, bool) {
+    match g.below(10) {
+        0 | 1 => {
+            let first = g.next
+            let vis = if g.below(3) == 0 { g.vis() } else { Vis.Private }
+            if vis != .Private { let _ = g.token() }
+            let token = g.token()
+            let (pat, want) = g.pat(depth)
+            let end = want.span
+            let kids: Vec<Want> = [want]
+            let words: Vec<u32> = [std.arena.Ordinal.index(vis).to_u32(), 0, 0, 0]
+            let ty: Option<Id<Type>> = .None
+            let value: Option<Id<Expr>> = .None
+            let otherwise: Option<Id<Block>> = .None
+            if g.coin() {
+                let (id, want) = g.ty(depth)
+                ty = .Some(id)
+                words[1] = 1
+                end = want.span
+                kids.push(want)
+            }
+            if g.coin() {
+                let (id, want) = g.expr(depth)
+                value = .Some(id)
+                words[2] = 1
+                end = want.span
+                kids.push(want)
+                if g.coin() {
+                    let (id, want) = g.block(depth)
+                    otherwise = .Some(id)
+                    words[3] = 1
+                    end = want.span
+                    kids.push(want)
+                }
+            }
+            let _ = g.token()
+            let id = g.b.let_stmt(token, pat, ty, value, otherwise)
+            if vis != .Private { id = g.b.visible(first, vis, id) }
+            (id, Want { kind: .LetValue, token, span: from_to(whole(first, first), end), words, kids }, false)
+        }
+        2 | 3 => {
+            let (value, want) = g.expr(depth)
+            let token = g.token()
+            (g.b.semi(value, token), Want { kind: .Semi, token, span: from_to(want.span, whole(token, token)), words: [], kids: [want] }, false)
+        }
+        4 => {
+            let token = g.token()
+            (g.b.empty_stmt(token), Want { kind: .Empty, token, span: whole(token, token), words: [], kids: [] }, false)
+        }
+        5 => {
+            let first = g.token()
+            let last = g.token()
+            (g.b.inner_doc(first, last), Want { kind: .InnerDoc, token: last, span: whole(first, last), words: [], kids: [] }, false)
+        }
+        6 | 7 => {
+            let (id, want) = g.item(depth)
+            (id.as_stmt(), want, false)
+        }
+        _ => {
+            let (value, want) = g.expr(depth)
+            let is_value = want.kind != .Error
+            (value.as_stmt(), want, is_value)
+        }
+    }
+}
+
+/// Attributes for what comes next, and how many.
+priv fn Gen.attributes(mut g: Gen, depth: u64) -> (Pending<Attribute>, Vec<Want>) {
+    let list = g.b.open<Attribute>()
+    let kids: Vec<Want> = []
+    if g.coin() { return (list, kids) }
+    for _ in 0..g.len(depth) {
+        let first = g.token()
+        if g.coin() {
+            let last = g.token()
+            g.b.add(list, g.b.doc(first, last))
+            kids.push(Want { kind: .Doc, token: last, span: whole(first, last), words: [], kids: [] })
+        } else {
+            let (meta, want) = g.meta(depth - 1)
+            let last = g.token()
+            g.b.add(list, g.b.attribute(first, meta, last))
+            kids.push(Want { kind: .Attribute, token: last, span: whole(first, last), words: [], kids: [want] })
+        }
+    }
+    (list, kids)
+}
+
+priv fn Gen.meta(mut g: Gen, depth: u64) -> (Id<Meta>, Want) {
+    match g.below(4) {
+        0 => {
+            let (path, want) = g.path(depth)
+            (path.as_meta(), want)
+        }
+        1 => {
+            let token = g.token()
+            let name = g.word()
+            let (value, want) = g.expr(0)
+            (g.b.meta_value(token, name, value), Want { kind: .MetaValue, token, span: from_to(whole(token, token), want.span), words: [name.id], kids: [want] })
+        }
+        2 => {
+            let first = g.token()
+            let name = g.word()
+            let list = g.b.open<Meta>()
+            let kids: Vec<Want> = []
+            for _ in 0..g.len(depth) {
+                let (meta, want) = g.meta(depth - 1)
+                g.b.add(list, meta)
+                kids.push(want)
+            }
+            let close = g.token()
+            (g.b.meta_list(first, name, list, close), Want { kind: .MetaList, token: close, span: whole(first, close), words: [name.id], kids })
+        }
+        _ => {
+            let (first, inside, last, want) = g.broken(depth)
+            (g.b.error(first, last, inside), want)
+        }
+    }
+}
+
+/// With attributes around it, if there are any.
+priv fn attributed(move attributes: Vec<Want>, move want: Want) -> Want {
+    if attributes.is_empty() { return want }
+    let token = want.token
+    let span = from_to(attributes[0].span, want.span)
+    attributes.push(want)
+    Want { kind: .Attributed, token, span, words: [], kids: attributes }
+}
+
+priv fn Gen.type_params(mut g: Gen, depth: u64, mut words: Vec<u32>, mut kids: Vec<Want>) -> Option<Id<TypeParams>> {
+    if g.coin() {
+        words.push(0)
+        return .None
+    }
+    let open = g.token()
+    let list = g.b.open<TypeParam>()
+    let count: u32 = 0
+    for _ in 0..g.len(depth) {
+        let token = g.token()
+        let name = g.word()
+        let (bounds, parts) = g.bounds(depth)
+        let bound_count = parts.len().to_u32()
+        let end = if parts.len() > 0 { parts[parts.len() - 1].span } else { whole(token, token) }
+        let default: Option<Id<Type>> = .None
+        if g.coin() {
+            let (ty, want) = g.ty(depth - 1)
+            default = .Some(ty)
+            end = want.span
+            parts.push(want)
+        }
+        g.b.add(list, g.b.type_param(token, name, bounds, default))
+        kids.push(Want { kind: .TypeParam, token, span: from_to(whole(token, token), end), words: [name.id, bound_count], kids: parts })
+        count += 1
+    }
+    words.push(count)
+    let end = if count == 0 { whole(0, 0) } else { kids[kids.len() - 1].span }
+    let close = g.close_angle(end)
+    let id = g.b.type_params(open, list, close.last)
+    g.groups.push((id.node(), from_to(whole(open, open), close)))
+    .Some(id)
+}
+
+priv fn Gen.where_clause(mut g: Gen, depth: u64, mut words: Vec<u32>, mut kids: Vec<Want>) -> Option<Id<Where>> {
+    if g.coin() {
+        words.push(0)
+        return .None
+    }
+    let start = g.token()
+    let list = g.b.open<Predicate>()
+    let count: u32 = 0
+    for _ in 0..g.len(depth) {
+        let (ty, want) = g.ty(depth - 1)
+        let token = g.token()
+        let (bounds, more) = g.bounds(depth)
+        g.b.add(list, g.b.predicate(ty, token, bounds))
+        let parts: Vec<Want> = [want]
+        parts.append_move(more)
+        kids.push(Want { kind: .Predicate, token, span: from_to(parts[0].span, parts[parts.len() - 1].span), words: [], kids: parts })
+        count += 1
+    }
+    words.push(count)
+    let id = g.b.where_clause(start, list)
+    g.groups.push((id.node(), from_to(whole(start, start), if count == 0 { whole(start, start) } else { kids[kids.len() - 1].span })))
+    .Some(id)
+}
+
+priv fn Gen.super_bounds(mut g: Gen, depth: u64, mut words: Vec<u32>, mut kids: Vec<Want>) -> Option<Id<Bounds>> {
+    if g.coin() {
+        words.push(0)
+        return .None
+    }
+    let token = g.token()
+    let (bounds, more) = g.bounds(depth)
+    words.push(more.len().to_u32())
+    let id = g.b.bounds(token, bounds)
+    g.groups.push((id.node(), from_to(whole(token, token), if more.is_empty() { whole(token, token) } else { more[more.len() - 1].span })))
+    kids.append_move(more)
+    .Some(id)
+}
+
+priv fn Gen.fields(mut g: Gen, depth: u64, kind: FieldsKind) -> (Pending<Field>, Vec<Want>) {
+    let list = g.b.open<Field>()
+    let kids: Vec<Want> = []
+    if kind == .Unit { return (list, kids) }
+    for _ in 0..g.len(depth) {
+        let (attributes, want_attributes) = g.attributes(depth)
+        let vis = if g.coin() { g.vis() } else { Vis.Private }
+        let v = std.arena.Ordinal.index(vis).to_u32()
+        let first = g.next
+        if vis != .Private { let _ = g.token() }
+        let (id, want) = if kind == .Named {
+            let token = g.token()
+            let name = g.word()
+            let (ty, want) = g.ty(depth - 1)
+            (g.b.field_def(first, vis, token, name, ty), Want { kind: .FieldDef, token, span: from_to(whole(first, first), want.span), words: [v, name.id], kids: [want] })
+        } else {
+            let (ty, want) = g.ty(depth - 1)
+            if vis == .Private { (ty.as_field(), want) }
+            else { (g.b.tuple_field_def(first, vis, ty), Want { kind: .TupleFieldVisible, token: first, span: from_to(whole(first, first), want.span), words: [v], kids: [want] }) }
+        }
+        g.b.add(list, g.b.with_attributes(attributes, id))
+        kids.push(attributed(move want_attributes, move want))
+    }
+    (list, kids)
+}
+
+priv fn fields_kind(i: u64) -> FieldsKind { if i == 0 { .Unit } else if i == 1 { .Tuple } else { .Named } }
+
+priv fn Gen.item(mut g: Gen, depth: u64) -> (Id<Item>, Want) {
+    let (attributes, want_attributes) = g.attributes(depth)
+    let (id, want) = g.plain_item(depth)
+    (g.b.with_attributes(attributes, id), attributed(move want_attributes, move want))
+}
+
+priv fn Gen.items(mut g: Gen, depth: u64) -> (Pending<Item>, Vec<Want>) {
+    let list = g.b.open<Item>()
+    let kids: Vec<Want> = []
+    for _ in 0..g.len(depth) {
+        let (id, want) = g.item(depth - 1)
+        g.b.add(list, id)
+        kids.push(want)
+    }
+    (list, kids)
+}
+
+priv fn Gen.plain_item(mut g: Gen, depth: u64) -> (Id<Item>, Want) {
+    let first = g.next
+    let vis = if g.coin() { g.vis() } else { Vis.Private }
+    if vis != .Private { let _ = g.token() }
+    let keyword = g.token()
+    let token = g.token()
+    let name = g.word()
+    let head = Head { first, vis, token, name }
+    let v = std.arena.Ordinal.index(vis).to_u32()
+    let words: Vec<u32> = [v, name.id]
+    let kids: Vec<Want> = []
+    match g.below(9) {
+        0 | 1 => {
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let (params, more) = g.params(depth, false)
+            words.push(more.len().to_u32())
+            kids.append_move(more)
+            let result: Option<Id<Type>> = .None
+            if g.coin() {
+                let (ty, want) = g.ty(depth)
+                result = .Some(ty)
+                kids.push(want)
+            }
+            words.push(flag(result, 1))
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let end = whole(0, 0)
+            let body = if g.coin() {
+                let (block, want) = g.block(depth)
+                end = want.span
+                kids.push(want)
+                words.push(1)
+                Body.Block(block)
+            } else {
+                let semi = g.token()
+                end = whole(semi, semi)
+                words.push(0)
+                Body.None(semi)
+            }
+            (g.b.fn_item(head, type_params, params, result, predicates, body), Want { kind: .Fn, token, span: from_to(whole(first, first), end), words, kids })
+        }
+        2 => {
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let i = g.below(3)
+            let (fields, more) = g.fields(depth, fields_kind(i))
+            words.push(i.to_u32())
+            kids.append_move(more)
+            let last = g.token()
+            (g.b.struct_item(head, type_params, predicates, fields_kind(i), fields, last), Want { kind: .StructNamed, token, span: whole(first, last), words, kids })
+        }
+        3 => {
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let list = g.b.open<Variant>()
+            for _ in 0..g.len(depth) {
+                let (attributes, want_attributes) = g.attributes(depth)
+                let token = g.token()
+                let name = g.word()
+                let i = g.below(3)
+                let (id, want) = if i == 0 { (g.b.variant(token, name), Want { kind: .Variant, token, span: whole(token, token), words: [name.id, 0], kids: [] }) } else {
+                    let (fields, more) = g.fields(depth - 1, fields_kind(i))
+                    let close = g.token()
+                    (g.b.variant_with(token, name, fields_kind(i), fields, close), Want { kind: .Variant, token: close, span: whole(token, close), words: [name.id, i.to_u32()], kids: more })
+                }
+                g.b.add(list, g.b.with_attributes(attributes, id))
+                kids.push(attributed(move want_attributes, move want))
+            }
+            let last = g.token()
+            (g.b.enum_item(head, type_params, predicates, list, last), Want { kind: .Enum, token, span: whole(first, last), words, kids })
+        }
+        4 => {
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let bounds = g.super_bounds(depth, mut words, mut kids)
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let (items, more) = g.items(depth)
+            kids.append_move(more)
+            let last = g.token()
+            (g.b.trait_item(head, type_params, bounds, predicates, items, last), Want { kind: .Trait, token, span: whole(first, last), words, kids })
+        }
+        5 => {
+            words.clear()
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let of_trait: Option<Id<Path>> = .None
+            if g.coin() {
+                let (path, want) = g.path(depth)
+                of_trait = .Some(path)
+                kids.push(want)
+            }
+            words.push(flag(of_trait, 1))
+            let (ty, want) = g.ty(depth)
+            kids.push(want)
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let (items, more) = g.items(depth)
+            kids.append_move(more)
+            let last = g.token()
+            (g.b.impl_item(keyword, type_params, of_trait, ty, predicates, items, last), Want { kind: .Impl, token: keyword, span: whole(keyword, last), words, kids })
+        }
+        6 => {
+            let type_params = g.type_params(depth, mut words, mut kids)
+            let bounds = g.super_bounds(depth, mut words, mut kids)
+            let ty: Option<Id<Type>> = .None
+            if g.coin() {
+                let (id, want) = g.ty(depth)
+                ty = .Some(id)
+                kids.push(want)
+            }
+            words.push(flag(ty, 1))
+            let predicates = g.where_clause(depth, mut words, mut kids)
+            let last = g.token()
+            (g.b.type_alias(head, type_params, bounds, ty, predicates, last), Want { kind: .TypeAlias, token, span: whole(first, last), words, kids })
+        }
+        7 => {
+            let ty: Option<Id<Type>> = .None
+            if g.coin() {
+                let (id, want) = g.ty(depth)
+                ty = .Some(id)
+                kids.push(want)
+            }
+            let value: Option<Id<Expr>> = .None
+            if g.coin() {
+                let (id, want) = g.expr(depth)
+                value = .Some(id)
+                kids.push(want)
+            }
+            words.push(flag(ty, 1))
+            words.push(flag(value, 1))
+            let last = g.token()
+            (g.b.const_item(head, ty, value, last), Want { kind: .Const, token, span: whole(first, last), words, kids })
+        }
+        _ => {
+            if g.below(4) == 0 {
+                let (first, inside, last, want) = g.broken(depth)
+                return (g.b.error(first, last, inside), want)
+            }
+            let (tree, want) = g.use_tree(depth)
+            let last = g.token()
+            (g.b.use_item(first, vis, keyword, tree, last), Want { kind: .Use, token: keyword, span: whole(first, last), words: [v], kids: [want] })
+        }
+    }
+}
+
+priv fn Gen.use_tree(mut g: Gen, depth: u64) -> (Id<UseTree>, Want) {
+    let kids: Vec<Want> = []
+    let span = whole(g.next, g.next)
+    let path: Option<Id<Path>> = .None
+    let choice = g.below(6)
+    if choice == 4 {
+        let (first, inside, last, want) = g.broken(depth)
+        return (g.b.error(first, last, inside), want)
+    }
+    if choice < 3 || g.coin() {
+        let (id, want) = g.path(depth)
+        span = want.span
+        if choice == 0 { return (id.as_use(), want) }
+        path = .Some(id)
+        kids.push(want)
+        if choice < 3 {
+            let token = g.token()
+            let name = g.word()
+            return (g.b.use_rename(id, token, name), Want { kind: .UseRename, token, span: from_to(span, whole(token, token)), words: [name.id], kids })
+        }
+    }
+    let words: Vec<u32> = [flag(path, 1)]
+    let token = g.token()
+    if choice == 3 { return (g.b.use_glob(path, token), Want { kind: .UseGlob, token, span: from_to(span, whole(token, token)), words, kids }) }
+    let list = g.b.open<UseTree>()
+    for _ in 0..g.len(depth) {
+        let (tree, want) = g.use_tree(depth - 1)
+        g.b.add(list, tree)
+        kids.push(want)
+    }
+    let close = g.token()
+    (g.b.use_group(path, token, list, close), Want { kind: .UseGroup, token: close, span: from_to(span, whole(close, close)), words, kids })
+}
+
+// Reading back. Each function turns what `Tree.get` gives into a `Want`.
+
+priv fn see<T>(tree: Tree, id: Id<T>, kind: Kind, move words: Vec<u32>, move kids: Vec<Want>) -> Want {
+    Want { kind, token: tree.token(id), span: tree.span(id), words, kids }
+}
+
+priv fn see_path(tree: Tree, id: Id<Path>) -> Want {
+    match tree.get(id) {
+        .Name(name) => see(tree, id, .Name, [name.id], [])
+        .SelfValue => see(tree, id, .SelfValue, [], [])
+        .SelfType => see(tree, id, .SelfType, [], [])
+        .Super => see(tree, id, .Super, [], [])
+        .Crate => see(tree, id, .Crate, [], [])
+        .Scoped { base, name } => see(tree, id, .Scoped, [name.id], [see_path(tree, base)])
+        .Generic { base, args } => {
+            let kids: Vec<Want> = [see_path(tree, base)]
+            for arg in tree.items(args) { kids.push(see_type_arg(tree, arg)) }
+            see(tree, id, .Generic, [args.len], kids)
+        }
+        .Qualified { ty, as_trait } => {
+            let kids: Vec<Want> = [see_type(tree, ty)]
+            if as_trait is .Some(path) { kids.push(see_path(tree, path)) }
+            see(tree, id, .Qualified, [], kids)
+        }
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_paths(tree: Tree, list: List<Path>, mut kids: Vec<Want>) { for id in tree.items(list) { kids.push(see_path(tree, id)) } }
+
+priv fn see_type_arg(tree: Tree, id: Id<TypeArg>) -> Want {
+    match tree.get(id) {
+        .Type(ty) => see_type(tree, ty)
+        .Equals { name, ty } => see(tree, id, .ArgEquals, [], [see_path(tree, name), see_type(tree, ty)])
+        .Bounds { name, bounds } => {
+            let kids: Vec<Want> = [see_path(tree, name)]
+            see_paths(tree, bounds, mut kids)
+            see(tree, id, .ArgBounds, [bounds.len], kids)
+        }
+    }
+}
+
+priv fn see_types(tree: Tree, list: List<Type>) -> Vec<Want> {
+    let kids: Vec<Want> = []
+    for id in tree.items(list) { kids.push(see_type(tree, id)) }
+    kids
+}
+
+priv fn see_type(tree: Tree, id: Id<Type>) -> Want {
+    match tree.get(id) {
+        .Path(path) => see_path(tree, path)
+        .List(ty) => see(tree, id, .TypeList, [], [see_type(tree, ty)])
+        .Tuple(items) => see(tree, id, .TypeTuple, [], see_types(tree, items))
+        .Paren(ty) => see(tree, id, .TypeParen, [], [see_type(tree, ty)])
+        .Fn { params, result } => {
+            let kids = see_types(tree, params)
+            if result is .Some(ty) { kids.push(see_type(tree, ty)) }
+            see(tree, id, .TypeFn, [params.len], kids)
+        }
+        .Named { name, ty } => see(tree, id, .TypeNamed, [name.id], [see_type(tree, ty)])
+        .Ref { is_mut, ty } => see(tree, id, .TypeRef, [bit(is_mut)], [see_type(tree, ty)])
+        .Impl(bounds) => {
+            let kids: Vec<Want> = []
+            see_paths(tree, bounds, mut kids)
+            see(tree, id, .TypeImpl, [], kids)
+        }
+        .Dyn(path) => see(tree, id, .TypeDyn, [], [see_path(tree, path)])
+        .Infer => see(tree, id, .TypeInfer, [], [])
+        .Never => see(tree, id, .TypeNever, [], [])
+        .Const(block) => see(tree, id, .TypeConst, [], [see_block(tree, block)])
+        .Text => see(tree, id, .TypeText, [], [])
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_pats(tree: Tree, list: List<Pat>, mut kids: Vec<Want>) { for id in tree.items(list) { kids.push(see_pat(tree, id)) } }
+
+priv fn see_pat(tree: Tree, id: Id<Pat>) -> Want {
+    let kids: Vec<Want> = []
+    match tree.get(id) {
+        .Wild => see(tree, id, .PatWild, [], [])
+        .Rest => see(tree, id, .PatRest, [], [])
+        .Bind { is_mut, name, sub } => {
+            if sub is .Some(pat) { return see(tree, id, .PatBindAt, [bit(is_mut), name.id], [see_pat(tree, pat)]) }
+            see(tree, id, .PatBind, [bit(is_mut), name.id], [])
+        }
+        .Path(path) => see_path(tree, path)
+        .Value(value) => see_expr(tree, value)
+        .TupleStruct { path, items } => {
+            kids.push(see_path(tree, path))
+            see_pats(tree, items, mut kids)
+            see(tree, id, .PatTupleStruct, [], kids)
+        }
+        .Struct { path, fields, has_rest } => {
+            kids.push(see_path(tree, path))
+            for field_id in tree.items(fields) {
+                let field = tree.get(field_id)
+                let want = see_pat(tree, field.pat)
+                if field.pat.node().same(field_id.node()) {
+                    assert want.words[1] == field.name.id
+                    kids.push(want)
+                } else { kids.push(see(tree, field_id, .PatField, [field.name.id], [want])) }
+            }
+            see(tree, id, .PatStruct, [bit(has_rest)], kids)
+        }
+        .Tuple(items) => {
+            see_pats(tree, items, mut kids)
+            see(tree, id, .PatTuple, [], kids)
+        }
+        .List(items) => {
+            see_pats(tree, items, mut kids)
+            see(tree, id, .PatList, [], kids)
+        }
+        .Or(items) => {
+            see_pats(tree, items, mut kids)
+            see(tree, id, .PatOr, [], kids)
+        }
+        .Paren(pat) => see(tree, id, .PatParen, [], [see_pat(tree, pat)])
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_exprs(tree: Tree, list: List<Expr>, mut kids: Vec<Want>) { for id in tree.items(list) { kids.push(see_expr(tree, id)) } }
+
+priv fn see_expr(tree: Tree, id: Id<Expr>) -> Want {
+    let kids: Vec<Want> = []
+    match tree.get(id) {
+        .Path(path) => see_path(tree, path)
+        .Int => see(tree, id, .Int, [], [])
+        .Float => see(tree, id, .Float, [], [])
+        .Str => see(tree, id, .Str, [], [])
+        .Bool(value) => see(tree, id, if value { .True } else { .False }, [], [])
+        .Underscore => see(tree, id, .Underscore, [], [])
+        .Template(holes) => {
+            for hole_id in tree.items(holes) {
+                let hole = tree.get(hole_id)
+                let want = see_expr(tree, hole.value)
+                match hole.format {
+                    .Display => kids.push(want)
+                    .Debug => kids.push(see(tree, hole_id, .HoleDebug, [], [want]))
+                    .PrettyDebug => kids.push(see(tree, hole_id, .HolePretty, [], [want]))
+                    .Other { first, last } => kids.push(see(tree, hole_id, .HoleFormat, [first, last], [want]))
+                }
+            }
+            see(tree, id, .Template, [], kids)
+        }
+        .List(items) => {
+            see_exprs(tree, items, mut kids)
+            see(tree, id, .List, [], kids)
+        }
+        .Repeat { value, len } => see(tree, id, .Repeat, [], [see_expr(tree, value), see_expr(tree, len)])
+        .Tuple(items) => {
+            see_exprs(tree, items, mut kids)
+            see(tree, id, .Tuple, [], kids)
+        }
+        .Paren(value) => see(tree, id, .Paren, [], [see_expr(tree, value)])
+        .Struct { path, fields, base } => {
+            kids.push(see_path(tree, path))
+            for field_id in tree.items(fields) {
+                let field = tree.get(field_id)
+                let want = see_expr(tree, field.value)
+                if field.value.node().same(field_id.node()) {
+                    assert want.words[0] == field.name.id
+                    kids.push(want)
+                } else { kids.push(see(tree, field_id, .FieldInit, [field.name.id], [want])) }
+            }
+            if base is .Some(value) { kids.push(see_expr(tree, value)) }
+            see(tree, id, .Struct, [fields.len], kids)
+        }
+        .Call { callee, args } => {
+            kids.push(see_expr(tree, callee))
+            see_exprs(tree, args, mut kids)
+            see(tree, id, .Call, [], kids)
+        }
+        .MethodCall { receiver, name, type_args, args } => {
+            kids.push(see_expr(tree, receiver))
+            for arg in tree.items(type_args) { kids.push(see_type_arg(tree, arg)) }
+            see_exprs(tree, args, mut kids)
+            see(tree, id, .MethodCall, [name.id, tree.method_token(receiver), type_args.len], kids)
+        }
+        .Field { base, name } => see(tree, id, .Field, [name.id], [see_expr(tree, base)])
+        .TupleField { base, index } => see(tree, id, .TupleField, [index], [see_expr(tree, base)])
+        .Index { base, index } => see(tree, id, .Index, [], [see_expr(tree, base), see_expr(tree, index)])
+        .Try(value) => see(tree, id, .Try, [], [see_expr(tree, value)])
+        .Unary { op, value } => see(tree, id, match op { .Neg => .Neg, .Not => .Not, .Deref => .Deref }, [], [see_expr(tree, value)])
+        .Ref { is_mut, value } => see(tree, id, .Ref, [bit(is_mut)], [see_expr(tree, value)])
+        .Binary { op, left, right } => see(tree, id, .Add, [place(op)], [see_expr(tree, left), see_expr(tree, right)])
+        .Assign { target, value } => see(tree, id, .Assign, [], [see_expr(tree, target), see_expr(tree, value)])
+        .AssignOp { op, target, value } => see(tree, id, .AssignAdd, [place(op)], [see_expr(tree, target), see_expr(tree, value)])
+        .Range { start, end, is_inclusive } => {
+            if start is .Some(value) { kids.push(see_expr(tree, value)) }
+            if end is .Some(value) { kids.push(see_expr(tree, value)) }
+            see(tree, id, .Range, [flag(start, 1), flag(end, 1), bit(is_inclusive)], kids)
+        }
+        .Let { pat, value } => see(tree, id, .Let, [], [see_pat(tree, pat), see_expr(tree, value)])
+        .If { condition, then, otherwise } => {
+            kids.push(see_expr(tree, condition))
+            kids.push(see_block(tree, then))
+            if otherwise is .Some(value) { kids.push(see_expr(tree, value)) }
+            see(tree, id, .If, [], kids)
+        }
+        .While { condition, body } => see(tree, id, .While, [], [see_expr(tree, condition), see_block(tree, body)])
+        .Loop(body) => see(tree, id, .Loop, [], [see_block(tree, body)])
+        .For { pat, iter, body } => see(tree, id, .For, [], [see_pat(tree, pat), see_expr(tree, iter), see_block(tree, body)])
+        .Labeled { label, body } => see(tree, id, .Labeled, [label.id], [see_expr(tree, body)])
+        .Match { value, arms } => {
+            kids.push(see_expr(tree, value))
+            for arm_id in tree.items(arms) {
+                let arm = tree.get(arm_id)
+                let parts: Vec<Want> = [see_pat(tree, arm.pat)]
+                if arm.guard is .Some(guard) { parts.push(see_expr(tree, guard)) }
+                parts.push(see_expr(tree, arm.body))
+                kids.push(see(tree, arm_id, .Arm, [], parts))
+            }
+            see(tree, id, .Match, [], kids)
+        }
+        .Closure { is_move, params, result, body } => {
+            see_params(tree, params, mut kids)
+            if result is .Some(ty) { kids.push(see_type(tree, ty)) }
+            kids.push(see_expr(tree, body))
+            see(tree, id, .Closure, [bit(is_move), params.len], kids)
+        }
+        .Block(block) => see_block(tree, block)
+        .Break { label, value } => {
+            let words: Vec<u32> = if label is .Some(name) { [name.id] } else { [] }
+            if value is .Some(there) { kids.push(see_expr(tree, there)) }
+            see(tree, id, .Break, words, kids)
+        }
+        .Continue { label } => see(tree, id, .Continue, if label is .Some(name) { [name.id] } else { [] }, [])
+        .Return(value) => {
+            if value is .Some(there) { kids.push(see_expr(tree, there)) }
+            see(tree, id, .Return, [], kids)
+        }
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_params(tree: Tree, params: List<Param>, mut kids: Vec<Want>) {
+    for id in tree.items(params) {
+        kids.push(match tree.get(id) {
+            .Receiver(receiver) => see(tree, id, .ParamSelf, [bit(receiver is .Ref | .RefMut), bit(receiver is .MutValue | .RefMut)], [])
+            .Typed { pat, ty } => see(tree, id, .Param, [], [see_pat(tree, pat), see_type(tree, ty)])
+            .Untyped(pat) => see_pat(tree, pat)
+        })
+    }
+}
+
+priv fn see_block(tree: Tree, id: Id<Block>) -> Want {
+    let block = tree.get(id)
+    let kids: Vec<Want> = []
+    for stmt in tree.items(block.stmts) { kids.push(see_stmt(tree, stmt)) }
+    if block.value is .Some(value) { kids.push(see_expr(tree, value)) }
+    see(tree, id, .Block, [flag(block.value, 1)], kids)
+}
+
+/// Only expressions are in here.
+priv fn see_error(tree: Tree, id: Id<Node>) -> Want {
+    let kids: Vec<Want> = []
+    assert tree.get(id) is .Error
+    tree.each_child(id) { child => kids.push(see_expr(tree, Id<Expr> { raw: child.raw })) }
+    see(tree, id, .Error, [], kids)
+}
+
+priv fn see_stmt(tree: Tree, id: Id<Stmt>) -> Want {
+    match tree.get(id) {
+        .Let { vis, pat, ty, value, otherwise } => {
+            let kids: Vec<Want> = [see_pat(tree, pat)]
+            if ty is .Some(there) { kids.push(see_type(tree, there)) }
+            if value is .Some(there) { kids.push(see_expr(tree, there)) }
+            if otherwise is .Some(there) { kids.push(see_block(tree, there)) }
+            see(tree, id, .LetValue, [std.arena.Ordinal.index(vis).to_u32(), flag(ty, 1), flag(value, 1), flag(otherwise, 1)], kids)
+        }
+        .Semi(value) => see(tree, id, .Semi, [], [see_expr(tree, value)])
+        .Expr(value) => see_expr(tree, value)
+        .Item(item) => see_item(tree, item)
+        .Empty => see(tree, id, .Empty, [], [])
+        .InnerDoc => see(tree, id, .InnerDoc, [], [])
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_attributes<T: HasAttributes>(tree: Tree, id: Id<T>, move words: Vec<u32>, move kids: Vec<Want>, kind: Kind) -> Want {
+    let attributes: Vec<Want> = []
+    for attribute in tree.items(tree.attributes(id)) {
+        attributes.push(match tree.get(attribute) {
+            .Doc => see(tree, attribute, .Doc, [], [])
+            .Meta(meta) => see(tree, attribute, .Attribute, [], [see_meta(tree, meta)])
+        })
+    }
+    let inner = Id<Node> { raw: if attributes.is_empty() { id.raw } else { id.raw - 1 } }
+    let want = see(tree, inner, kind, words, kids)
+    if attributes.is_empty() { return want }
+    attributes.push(want)
+    see(tree, id, .Attributed, [], attributes)
+}
+
+priv fn see_meta(tree: Tree, id: Id<Meta>) -> Want {
+    match tree.get(id) {
+        .Path(path) => see_path(tree, path)
+        .Value { name, value } => see(tree, id, .MetaValue, [name.id], [see_expr(tree, value)])
+        .List { name, items } => {
+            let kids: Vec<Want> = []
+            for item in tree.items(items) { kids.push(see_meta(tree, item)) }
+            see(tree, id, .MetaList, [name.id], kids)
+        }
+        .Error => see_error(tree, id.node())
+    }
+}
+
+priv fn see_type_params(tree: Tree, list: List<TypeParam>, mut words: Vec<u32>, mut kids: Vec<Want>) {
+    words.push(list.len)
+    for id in tree.items(list) {
+        let param = tree.get(id)
+        let parts: Vec<Want> = []
+        see_paths(tree, param.bounds, mut parts)
+        if param.default is .Some(ty) { parts.push(see_type(tree, ty)) }
+        kids.push(see(tree, id, .TypeParam, [param.name.id, param.bounds.len], parts))
+    }
+}
+
+priv fn see_predicates(tree: Tree, list: List<Predicate>, mut words: Vec<u32>, mut kids: Vec<Want>) {
+    words.push(list.len)
+    for id in tree.items(list) {
+        let predicate = tree.get(id)
+        let parts: Vec<Want> = [see_type(tree, predicate.ty)]
+        see_paths(tree, predicate.bounds, mut parts)
+        kids.push(see(tree, id, .Predicate, [], parts))
+    }
+}
+
+/// Gives which kind of fields there are.
+priv fn see_fields(tree: Tree, fields: Fields, mut kids: Vec<Want>) -> u32 {
+    let (number, list): (u32, List<Field>) = match fields { .Unit => return 0, .Tuple(list) => (1, list), .Named(list) => (2, list) }
+    for id in tree.items(list) {
+        let field = tree.get(id)
+        let v = std.arena.Ordinal.index(field.vis).to_u32()
+        let want = see_type(tree, field.ty)
+        kids.push(match field.name {
+            .Some(name) => see_attributes(tree, id, [v, name.id], [want], .FieldDef)
+            .None => if v == 0 { see_attributes(tree, id, want.words.clone(), want.kids.clone(), want.kind) } else { see_attributes(tree, id, [v], [want], .TupleFieldVisible) }
+        })
+    }
+    number
+}
+
+priv fn see_items(tree: Tree, list: List<Item>, mut kids: Vec<Want>) { for id in tree.items(list) { kids.push(see_item(tree, id)) } }
+
+priv fn see_item(tree: Tree, id: Id<Item>) -> Want {
+    let kids: Vec<Want> = []
+    let words: Vec<u32> = []
+    let kind: Kind = match tree.get(id) {
+        .Fn { vis, name, type_params, params, result, predicates, body } => {
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
+            see_type_params(tree, type_params, mut words, mut kids)
+            words.push(params.len)
+            see_params(tree, params, mut kids)
+            words.push(flag(result, 1))
+            if result is .Some(ty) { kids.push(see_type(tree, ty)) }
+            see_predicates(tree, predicates, mut words, mut kids)
+            words.push(flag(body, 1))
+            if body is .Some(block) { kids.push(see_block(tree, block)) }
+            .Fn
+        }
+        .Struct { vis, name, type_params, predicates, fields } => {
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
+            see_type_params(tree, type_params, mut words, mut kids)
+            see_predicates(tree, predicates, mut words, mut kids)
+            words.push(see_fields(tree, fields, mut kids))
+            .StructNamed
+        }
+        .Enum { vis, name, type_params, predicates, variants } => {
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
+            see_type_params(tree, type_params, mut words, mut kids)
+            see_predicates(tree, predicates, mut words, mut kids)
+            for variant_id in tree.items(variants) {
+                let variant = tree.get(variant_id)
+                let parts: Vec<Want> = []
+                let number = see_fields(tree, variant.fields, mut parts)
+                kids.push(see_attributes(tree, variant_id, [variant.name.id, number], parts, .Variant))
+            }
+            .Enum
+        }
+        .Trait { vis, name, type_params, bounds, predicates, items } => {
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
+            see_type_params(tree, type_params, mut words, mut kids)
+            words.push(bounds.len)
+            see_paths(tree, bounds, mut kids)
+            see_predicates(tree, predicates, mut words, mut kids)
+            see_items(tree, items, mut kids)
+            .Trait
+        }
+        .Impl { type_params, of_trait, ty, predicates, items } => {
+            see_type_params(tree, type_params, mut words, mut kids)
+            words.push(flag(of_trait, 1))
+            if of_trait is .Some(path) { kids.push(see_path(tree, path)) }
+            kids.push(see_type(tree, ty))
+            see_predicates(tree, predicates, mut words, mut kids)
+            see_items(tree, items, mut kids)
+            .Impl
+        }
+        .TypeAlias { vis, name, type_params, bounds, ty, predicates } => {
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
+            see_type_params(tree, type_params, mut words, mut kids)
+            words.push(bounds.len)
+            see_paths(tree, bounds, mut kids)
+            words.push(flag(ty, 1))
+            if ty is .Some(there) { kids.push(see_type(tree, there)) }
+            see_predicates(tree, predicates, mut words, mut kids)
+            .TypeAlias
+        }
+        .Const { vis, name, ty, value } => {
+            if ty is .Some(there) { kids.push(see_type(tree, there)) }
+            if value is .Some(there) { kids.push(see_expr(tree, there)) }
+            words = [std.arena.Ordinal.index(vis).to_u32(), name.id, flag(ty, 1), flag(value, 1)]
+            .Const
+        }
+        .Use { vis, tree: use_tree } => {
+            kids.push(see_use(tree, use_tree))
+            words = [std.arena.Ordinal.index(vis).to_u32()]
+            .Use
+        }
+        .Error => {
+            let inner = Id<Node> { raw: without_attributes(tree, id.raw) }
+            kids = see_error(tree, inner).kids
+            .Error
+        }
+    }
+    see_attributes(tree, id, words, kids, kind)
+}
+
+priv fn see_use(tree: Tree, id: Id<UseTree>) -> Want {
+    match tree.get(id) {
+        .Path(path) => see_path(tree, path)
+        .Rename { path, name } => see(tree, id, .UseRename, [name.id], [see_path(tree, path)])
+        .Glob { path } => see(tree, id, .UseGlob, [flag(path, 1)], if path is .Some(there) { [see_path(tree, there)] } else { [] })
+        .Group { path, trees } => {
+            let kids: Vec<Want> = if path is .Some(there) { [see_path(tree, there)] } else { [] }
+            for child in tree.items(trees) { kids.push(see_use(tree, child)) }
+            see(tree, id, .UseGroup, [flag(path, 1)], kids)
+        }
+        .Error => see_error(tree, id.node())
+    }
+}
+
+/// The tree with one random file, and what it should say.
+priv fn random_tree(seed: u64, depth: u64) -> (Tree, Vec<Want>, Vec<(Id<Node>, Span)>) {
+    let g = Gen { b: Builder.new(0) catch { TooManyTokens {} => return (Tree { nodes: [], extra: [] }, [], []) }, random: std.rand.seeded(seed), next: 0, groups: [] }
+    let list = g.b.open<Stmt>()
+    let wants: Vec<Want> = []
+    for _ in 0..1 + g.below(20) {
+        let (stmt, want, _) = g.stmt(depth)
+        g.b.add(list, stmt)
+        wants.push(want)
+    }
+    let eof = g.token()
+    (g.b.finish(list, eof), wants, g.groups)
+}
+
+/// Every child of every node, by hand and on the stack.
+priv fn postorder(tree: Tree, id: Id<Node>, mut out: Vec<u32>) {
+    tree.each_child(id) { child => postorder(tree, child, mut out) }
+    out.push(id.raw)
+}
+
+priv fn preorder(tree: Tree, id: Id<Node>, mut out: Vec<u32>) {
+    out.push(id.raw)
+    tree.each_child(id) { child => preorder(tree, child, mut out) }
+}
+
+test "random trees say what they were built from" (seed: u64) {
+    for i in 0..20 {
+        let (tree, wants, groups) = random_tree(seed.wrapping_add(i * 7919), 1 + i % 4)
+        let stmts = tree.get(tree.root()).stmts
+        assert stmts.len.to_u64() == wants.len()
+        for j in 0..wants.len() { assert see_stmt(tree, tree.at(stmts, j.to_u32())) == wants[j] }
+        for group in groups { assert tree.span(group.0) == group.1 && tree.get(group.0) is .Group }
+        // `extra` has exactly what the table says.
+        let used: u64 = 0
+        for id in tree.all() {
+            let node = node_at(tree, id.raw)
+            let shape = shape_of(node)
+            let count = child_count(tree, node, shape).to_u64()
+            let numbers = shape.words.to_u64() + (if count > 0 { count - 1 } else { 0 })
+            if shape.list { used += 1 + numbers } else if numbers > 1 { used += numbers }
+        }
+        assert used == tree.extra.len()
+    }
+}
+
+test "random trees are walked in source order" (seed: u64) {
+    for i in 0..20 {
+        let (tree, _, _) = random_tree(seed.wrapping_add(i * 7919), 1 + i % 4)
+        let root = tree.root().node()
+        // No node is left out, used twice or out of place.
+        let after: Vec<u32> = []
+        postorder(tree, root, mut after)
+        assert after.len() == tree.len()
+        let next: u32 = 0
+        for id in tree.all() {
+            assert id.raw == next && after[next.to_u64()] == next
+            next += 1
+        }
+        let before: Vec<u32> = []
+        preorder(tree, root, mut before)
+        let walked: Vec<u32> = []
+        for id in tree.walk(root) { walked.push(id.raw) }
+        assert walked == before
+    }
+}
+
+test "the random trees have every kind of node" {
+    let seen: [bool; 256] = [false; 256]
+    for seed in 0..400 {
+        let (tree, _, _) = random_tree(seed, 3)
+        for id in tree.all() { seen[(tree.nodes[id.index()].head & 0xFF).to_u64()] = true }
+    }
+    let missing: Vec<u64> = []
+    for i in 0..KINDS { if !seen[i] { missing.push(i) } }
+    assert missing == []
+}
