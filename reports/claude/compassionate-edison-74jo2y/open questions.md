@@ -36,3 +36,8 @@ Each one says what the code does until Domin decides.
     is kept as its tokens, so that `.2` can be added later.
 17. **Names in function types**, `fn(player: Player)`. Rust allows them, and Luau has them too. *Now:* kept.
 18. **A file can have at most 16,777,216 tokens** (2^24), which is at least 16 MB of code. More is an error.
+19. **Types as values in `-> const { ... }`.** COMPILER.md has `return dyn Instance;` there. *Now:* a type that can't be read as an
+    expression is one of its own in the tree, and the type checker should only allow it in such a block. A name is a
+    path, and `[Part]` or `(A, B)` is a list or tuple there. `Option<Part>` without `::` reads as a comparison, as in Rust.
+    Should it work?
+20. **A broken statement at the end of a block** counts as its value, so that nobody also reports a missing value.

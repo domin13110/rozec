@@ -184,21 +184,22 @@ pub struct Walk {
 pub fn Walk.skip_children(mut walk: Walk) { walk.left.truncate(walk.before) }
 
 impl std.Iter<Id<Node>> for Walk {
-    @inline
+    // Without `always`, only the first loop gets it, and the others take half as long again.
+    @inline(always)
     fn next(mut walk: Self) -> Option<Id<Node>> {
         let .Some(raw) = walk.left.try_pop() else { return .None }
         walk.before = walk.left.len()
         let node = node_at(walk.tree, raw)
         let shape = shape_of(node)
-        let words = shape.words.to_u32()
-        if shape.list {
-            let len = extra(walk.tree, node, 0)
-            if len > 0 { walk.left.push(raw - 1) }
-            for i in 1..len { walk.left.push(extra(walk.tree, node, words + i)) }
-        } else if shape.children > 0 {
+        let len = child_count(walk.tree, node, shape)
+        if len > 0 {
             walk.left.push(raw - 1)
-            if shape.children == 2 && words == 0 { walk.left.push(node.data) }
-            else { for i in 1..shape.children.to_u32() { walk.left.push(extra(walk.tree, node, words + i - 1)) } }
+            if len > 1 {
+                if shape.children == 2 && shape.words == 0 { walk.left.push(node.data) } else {
+                    let links = (node.data + shape.words.to_u32() + (if shape.list { 1 } else { 0 })).to_u64()
+                    for i in links..links + len.to_u64() - 1 { walk.left.push(walk.tree.extra[i]) }
+                }
+            }
         }
         .Some(Id<Node> { raw })
     }
@@ -223,7 +224,7 @@ impl std.Iter<Id<Node>> for All {
 }
 
 /// A node of any kind. Names, literals and ranges are the same nodes wherever they are used: a path in a
-/// type is a `Path` here, and a literal in a pattern an `Expr`.
+/// type is a `Path` here, and a literal in a pattern an `Expr`. The name of a method with type arguments is a `Path` too.
 @derive(Copy)
 pub enum Node {
     Path(Id<Path>)
@@ -248,8 +249,8 @@ pub enum Node {
     Meta(Id<Meta>)
     File(Id<File>)
     Error
-    /// Only holds the children: the brackets around type parameters, a `where`, the bounds of a trait, or
-    /// an item with its attributes.
+    /// Only holds the children: the brackets around type parameters, a `where`, the bounds of a trait, an
+    /// item with its attributes, or a `let` with its `pub`.
     Group
 }
 

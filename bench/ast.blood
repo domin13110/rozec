@@ -114,8 +114,8 @@ priv fn Maker.pat(mut m: Maker) -> ast.Id<ast.Pat> {
             m.b.add(items, m.bind())
             m.b.pat_tuple_struct(path, items, m.next())
         }
-        2 => m.b.int(m.next()).as_pat()
-        3 => m.scoped().as_pat()
+        2 => m.b.pat_value(m.b.int(m.next()))
+        3 => m.b.pat_path(m.scoped())
         4 => m.b.wild(m.next())
         5 => {
             let open = m.next()
@@ -127,12 +127,12 @@ priv fn Maker.pat(mut m: Maker) -> ast.Id<ast.Pat> {
             let path = m.path()
             let _ = m.next()
             let fields = m.b.open<ast.PatField>()
-            for _ in 0..2 { m.b.add(fields, m.bind().as_pat_field()) }
+            for _ in 0..2 { m.b.add(fields, m.b.short_pat_field(false, m.next(), m.name())) }
             m.b.pat_struct(path, fields, true, m.next())
         }
         _ => {
             let items = m.b.open<ast.Pat>()
-            for _ in 0..3 { m.b.add(items, m.b.int(m.next()).as_pat()) }
+            for _ in 0..3 { m.b.add(items, m.b.pat_value(m.b.int(m.next()))) }
             m.b.pat_or(m.token - 2, items)
         }
     }
@@ -445,11 +445,11 @@ priv fn all(tree: ast.Tree) -> u64 {
     sum
 }
 
-/// Reads every node as an enum and uses some of it.
+/// The walk, and reads every node as an enum and uses some of it. That is what a pass over the tree does.
 @inline(never)
 priv fn read(tree: ast.Tree) -> u64 {
     let sum: u64 = 0
-    for id in tree.all() {
+    for id in tree.walk(tree.root()) {
         match tree.get(id) {
             .Expr(expr) => match tree.get(expr) {
                 .Call { args, .. } => sum += args.len.to_u64()

@@ -10,7 +10,7 @@ pub enum Pat {
     /// `name`, `mut name` and `name @ sub`. A single name can also be a constant or variant, such as `None`:
     /// only name lookup can tell.
     Bind { is_mut: bool, name: names.Name, sub: Option<Id<Pat>> }
-    /// `Action::Wait`, more than one name
+    /// `Action::Wait`, never a single name
     Path(Id<Path>)
     /// A literal, `-1` or a range
     Value(Id<Expr>)
@@ -94,6 +94,33 @@ pub fn Builder.bind_at(mut b: Builder, is_mut: bool, token: u32, name: names.Nam
     Id<Pat> { raw: one(mut b, if is_mut { .PatBindMutAt } else { .PatBindAt }, token, name.id, sub.raw) }
 }
 
+/// A single name has to be a `bind`.
+pub fn Builder.pat_path(b: Builder, path: Id<Path>) -> Id<Pat> {
+    assert kind_at(b.tree, path.raw) != .Name
+    Id<Pat> { raw: path.raw }
+}
+
+/// A literal, a negative number, or a range between those or paths. Anything else isn't a pattern.
+pub fn Builder.pat_value(b: Builder, value: Id<Expr>) -> Id<Pat> {
+    let raw = value.raw
+    assert match kind_at(b.tree, raw) {
+        .Range | .RangeInclusive => is_bound(b.tree, node_at(b.tree, raw).data) && is_bound(b.tree, raw - 1)
+        .RangeFrom | .RangeTo | .RangeToInclusive => is_bound(b.tree, raw - 1)
+        _ => is_literal(b.tree, raw)
+    }
+    Id<Pat> { raw }
+}
+
+priv fn is_literal(tree: Tree, raw: u32) -> bool {
+    match kind_at(tree, raw) {
+        .Int | .Float | .Str | .True | .False | .Error => true
+        .Neg => kind_at(tree, raw - 1) is .Int | .Float
+        _ => false
+    }
+}
+
+priv fn is_bound(tree: Tree, raw: u32) -> bool { is_literal(tree, raw) || shape_of(node_at(tree, raw)).class == .Path }
+
 pub fn Builder.pat_tuple_struct(mut b: Builder, path: Id<Path>, items: Pending<Pat>, close: u32) -> Id<Pat> {
     Id<Pat> { raw: many(mut b, .PatTupleStruct, close, [], single(path.raw), items.from, FEW) }
 }
@@ -101,6 +128,9 @@ pub fn Builder.pat_tuple_struct(mut b: Builder, path: Id<Path>, items: Pending<P
 pub fn Builder.pat_struct(mut b: Builder, path: Id<Path>, fields: Pending<PatField>, has_rest: bool, close: u32) -> Id<Pat> {
     Id<Pat> { raw: many(mut b, if has_rest { .PatStructRest } else { .PatStruct }, close, [], single(path.raw), fields.from, FEW) }
 }
+
+/// `name` alone, or `mut name`
+pub fn Builder.short_pat_field(mut b: Builder, is_mut: bool, token: u32, name: names.Name) -> Id<PatField> { Id<PatField> { raw: b.bind(is_mut, token, name).raw } }
 
 /// `name: pat`
 pub fn Builder.pat_field(mut b: Builder, token: u32, name: names.Name, pat: Id<Pat>) -> Id<PatField> {

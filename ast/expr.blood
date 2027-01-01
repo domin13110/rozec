@@ -21,7 +21,7 @@ pub enum Expr {
     Tuple(List<Expr>)
     Paren(Id<Expr>)
     /// `Agent { name, health: 1, ..base }`
-    Struct { path: Id<Path>, fields: List<FieldInit>, base: Option<Id<Expr>> }
+    Struct { path: Id<Path>, fields: List<FieldInit>, rest: StructRest }
     Call { callee: Id<Expr>, args: List<Expr> }
     /// `receiver.name::<T>(args)`. `Tree.method_token` is where the name is.
     MethodCall { receiver: Id<Expr>, name: names.Name, type_args: List<TypeArg>, args: List<Expr> }
@@ -56,7 +56,19 @@ pub enum Expr {
     Break { label: Option<names.Name>, value: Option<Id<Expr>> }
     Continue { label: Option<names.Name> }
     Return(Option<Id<Expr>>)
+    /// `dyn Instance`, a type that a `const` block gives. One that looks like an expression is that: a name is a `Path`.
+    Type(Id<Type>)
     Error
+}
+
+/// What comes after the fields of a struct.
+@derive(Copy)
+pub enum StructRest {
+    None
+    /// `..base`
+    Base(Id<Expr>)
+    /// `..` alone, only on the left of an assignment
+    Skip
 }
 
 @derive(Copy, Eq)
@@ -85,7 +97,8 @@ pub enum BinaryOp {
 }
 
 /// `{ stmts value }`. The value is an expression at the end without a `;`. That it is an `if` or `match`
-/// that gives nothing is for the type checker to find out.
+/// that gives nothing is for the type checker to find out. Something broken at the end is the value too, so that
+/// nobody reports a missing one.
 @derive(Copy)
 pub struct Block {
     pub stmts: List<Stmt>
@@ -134,7 +147,7 @@ impl View for Expr {
         let first = Id<Expr> { raw: node.data }
         let name = names.Name { id: node.data }
         match kind {
-            .Name | .SelfValue | .SelfType | .Super | .Crate | .Scoped | .Generic | .Qualified | .QualifiedAs => .Path(Id<Path> { raw })
+            .Name | .SelfValue | .SelfType | .Super | .Crate | .Scoped | .ScopedSuper | .Generic | .Qualified | .QualifiedAs => .Path(Id<Path> { raw })
             .Int => .Int
             .Float => .Float
             .Str => .Str
@@ -146,13 +159,13 @@ impl View for Expr {
             .Repeat => .Repeat { value: Id<Expr> { raw: extra(tree, node, 1) }, len: last }
             .Tuple => .Tuple(children(tree, raw, node, 1))
             .Paren => .Paren(last)
-            .Struct => {
+            .Struct | .StructRest => {
                 let all = children<Expr>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), base: .None }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), rest: if kind == .Struct { .None } else { .Skip } }
             }
             .StructBase => {
                 let all = children<Expr>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 1), base: .Some(last) }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 1), rest: .Base(last) }
             }
             .Call | .Call1 => {
                 if kind == .Call1 { return .Call { callee: first, args: List<Expr> { len: 1, end: 0, last: .Some(last.raw) } } }
@@ -178,8 +191,7 @@ impl View for Expr {
             .Neg => .Unary { op: .Neg, value: last }
             .Not => .Unary { op: .Not, value: last }
             .Deref => .Unary { op: .Deref, value: last }
-            .Ref | .RefHalf => .Ref { is_mut: false, value: last }
-            .RefMut | .RefMutHalf => .Ref { is_mut: true, value: last }
+            .Ref => .Ref { is_mut: node.data & REF_MUT != 0, value: last }
             .Add | .Sub | .Mul | .Div | .Rem | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .And | .Or
                 | .Equal | .NotEqual | .Less | .LessEqual | .Greater | .GreaterEqual => .Binary { op: op_after(.Add, kind), left: first, right: last }
             .Assign => .Assign { target: first, value: last }
@@ -223,15 +235,12 @@ impl View for Expr {
             .Return => .Return(.None)
             .ReturnValue => .Return(.Some(last))
             .Error => .Error
-            _ => wrong_expr()
+            _ => {
+                assert shape_of(node).class == .Type
+                .Type(Id<Type> { raw })
+            }
         }
     }
-}
-
-@cold
-priv fn wrong_expr() -> Expr {
-    assert false
-    .Error
 }
 
 @inline
@@ -244,7 +253,7 @@ impl View for Block {
     fn read(tree: Tree, raw: u32) -> Block {
         let all = children<Stmt>(tree, raw, node_at(tree, raw), 1)
         if all.len > 0 {
-            if shape_of(node_at(tree, raw - 1)).class is .Expr | .Path | .Block {
+            if shape_of(node_at(tree, raw - 1)).class is .Expr | .Path | .Block | .Type | .Error {
                 return Block { stmts: part(all, 0, 1), value: .Some(Id<Expr> { raw: raw - 1 }) }
             }
         }
@@ -324,8 +333,9 @@ pub fn Builder.paren(mut b: Builder, open: u32, value: Id<Expr>, close: u32) -> 
     expr(one(mut b, .Paren, close, at(open), value.raw))
 }
 
-pub fn Builder.struct_expr(mut b: Builder, path: Id<Path>, fields: Pending<FieldInit>, base: Option<Id<Expr>>, close: u32) -> Id<Expr> {
-    expr(many(mut b, if base is .None { .Struct } else { .StructBase }, close, [], single(path.raw), fields.from, and(FEW, base)))
+pub fn Builder.struct_expr(mut b: Builder, path: Id<Path>, fields: Pending<FieldInit>, rest: StructRest, close: u32) -> Id<Expr> {
+    let (kind, after): (Kind, Few) = match rest { .None => (.Struct, FEW), .Base(value) => (.StructBase, single(value.raw)), .Skip => (.StructRest, FEW) }
+    expr(many(mut b, kind, close, [], single(path.raw), fields.from, after))
 }
 
 /// `name: value`
@@ -333,11 +343,14 @@ pub fn Builder.field_init(mut b: Builder, token: u32, name: names.Name, value: I
     Id<FieldInit> { raw: one(mut b, .FieldInit, token, name.id, value.raw) }
 }
 
+/// `name` alone, which is also its value
+pub fn Builder.short_field_init(mut b: Builder, token: u32, name: names.Name) -> Id<FieldInit> { Id<FieldInit> { raw: b.name(token, name).raw } }
+
 @inline
 pub fn Builder.call(mut b: Builder, callee: Id<Expr>, args: Pending<Expr>, close: u32) -> Id<Expr> {
     if b.count(args) == 1 {
         let arg = b.open[args.from.to_u64()]
-        b.open.truncate(args.from.to_u64())
+        close_list(mut b, args.from)
         return expr(two(mut b, .Call1, close, callee.raw, arg))
     }
     expr(many(mut b, .Call, close, [], single(callee.raw), args.from, FEW))
@@ -350,7 +363,7 @@ pub fn Builder.method_call(mut b: Builder, receiver: Id<Expr>, name: names.Name,
 
 /// `receiver.name::<T>(args)`. `name` is a `Builder.generic` around a `Builder.name`.
 pub fn Builder.method_call_generic(mut b: Builder, receiver: Id<Expr>, name: Id<Path>, args: Pending<Expr>, close: u32) -> Id<Expr> {
-    assert kind_of(b.nodes[name.raw.to_u64()]) == .Generic
+    assert kind_at(b.tree, name.raw) == .Generic
     expr(many(mut b, .MethodCallGeneric, close, [], Few { raws: [receiver.raw, name.raw, 0, 0], len: 2 }, args.from, FEW))
 }
 
@@ -370,9 +383,14 @@ pub fn Builder.unary(mut b: Builder, op: UnaryOp, token: u32, value: Id<Expr>) -
     expr(one(mut b, kind, token, 0, value.raw))
 }
 
+/// The flag of a `Ref` or `TypeRef`, next to `HALF`.
+priv const REF_MUT: u32 = 2
+
+@inline
+priv fn ref_word(token: u32, start: Start, is_mut: bool) -> u32 { at(token) | half(start) | (if is_mut { REF_MUT } else { 0 }) }
+
 pub fn Builder.reference(mut b: Builder, token: u32, start: Start, is_mut: bool, value: Id<Expr>) -> Id<Expr> {
-    let kind: Kind = if start == .Half { if is_mut { .RefMutHalf } else { .RefHalf } } else if is_mut { .RefMut } else { .Ref }
-    expr(one(mut b, kind, token, 0, value.raw))
+    expr(one(mut b, .Ref, token, ref_word(token, start, is_mut), value.raw))
 }
 
 @inline

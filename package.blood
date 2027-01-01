@@ -2,4 +2,6 @@
 Package {
     name: "rozec"
     version: "0.1.0"
+    // Only for tests, which start a process to see that a mistake traps.
+    ffi: Ffi {}
 }

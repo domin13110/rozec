@@ -64,3 +64,55 @@ The heap with ids leaves out the table of different names, about 60 KB for the 1
    a table that all files share, which stands in the way of lexing files in parallel.
 2. AVX-512 (`vpcompressb`) for starts. Blood builds for AVX2 by default.
 3. PGO, once the profile runtime links.
+
+## Phase 2: AST
+
+**Result:** 10x is reached in memory (13.3x). In time it is reached only for a walk over `common.roze` that doesn't look at the
+nodes. **A pass that reads every node is 3.4x faster there, and 1.9x in code that doesn't repeat itself.**
+
+### The synthetic benchmark
+Its size was right and its walk too slow. To check, `ast::Crate` was written out node by node and loaded into a rozec `Tree`, with the
+same kinds, words and children (a scratch tool, not in the repo; the parser makes it unnecessary). `common.roze` has 325,945
+nodes, against 331,000 in the synthetic tree, and the same heap. But `common.roze` repeats 4,000 nodes 81 times, which a branch
+predictor learns, on both sides. So a second tree was measured: 2 MB of rustc's source, 91 different files. Syntax that Rozette doesn't
+have became the nearest node there or was left out, so it has 141,107 nodes for rustc's 200,474, and its ratio is an estimate.
+
+### Measurements
+Minimum of 3 interleaved runs of 200 (rozec) or 15 (rustc) iterations. Medians are 4 to 30% higher.
+
+| | rustc | Before the review | Now | Now, against rustc |
+|---|---|---|---|---|
+| Heap of `common.roze` | 48.34 MB | 3.63 MB | 3.63 MB, of which 3.49 used | **13.3x** |
+| Walk, `common.roze` | 12.2 ms | 1.28 ms | 0.98 ms | **12.4x** |
+| Walk, rustc's source | 4.70 ms | 1.55 ms | 1.36 ms | **3.5x** |
+| Walk and read each node, `common.roze` | 12.2 ms | 4.06 ms | 3.59 ms | **3.4x** |
+| Walk and read each node, rustc's source | 4.70 ms | 2.65 ms | 2.50 ms | **1.9x** |
+| Walk, synthetic tree | 12.2 ms | 2.67 ms | 2.68 ms | 4.6x |
+| All nodes, children first, `common.roze` | | 0.19 ms | 0.19 ms | |
+| Build, synthetic tree | | 4.54 ms | 4.59 ms | |
+
+rustc's visitor matches on each node to find its children, so reading is the like for like comparison. It gets references to
+what is there already, and rozec makes a new enum of up to 44 bytes.
+
+### Improvements
+- **Walk:** children are added in one loop, and `next` is always inlined. Without that, only the first loop in a program gets it, and
+  every other one took half as long again.
+- **Lists are checked.** Using any but the innermost open list traps, for 1% of the build time.
+- **9 fewer kinds** and 2 new ones, as flags moved into numbers that were unused. No change in size.
+
+### Tried without success
+| What | Result |
+|---|---|
+| The next node in a field and not on the stack | About 20% slower on `common.roze`, 4% faster on rustc's source |
+| Walk without branches for up to two children | 3 times slower on `common.roze`, 25% on rustc's source: each node then waits for the one before |
+| Always inlining `Tree.get` for `Expr` | 8 to 10% faster on `common.roze`, 2% on rustc's source. Not kept, as every use would hold the whole function |
+
+### Why not 10x
+- Both sides have to branch on what each node is. In code that doesn't repeat itself, a wrong guess by the processor costs about as
+  much as all other work on a node here.
+- rustc's tree is fresh from the parser, so its nodes are still next to each other.
+- Source order needs a stack in this layout. `Tree.all` doesn't, and takes 0.6 ns for each node.
+
+### Left to try
+1. Passes that don't need source order should use `Tree.all`.
+2. Measure again with the parser's own trees, which replaces the synthetic benchmark.

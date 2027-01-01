@@ -9,7 +9,8 @@ pub enum Path {
     SelfValue
     /// `Self`
     SelfType
-    Super
+    /// `super`, or `base::super` as in `super::super::shop`
+    Super(Option<Id<Path>>)
     Crate
     /// `base::name`
     Scoped { base: Id<Path>, name: names.Name }
@@ -37,7 +38,8 @@ impl View for Path {
             .Name => .Name(names.Name { id: node.data })
             .SelfValue => .SelfValue
             .SelfType => .SelfType
-            .Super => .Super
+            .Super => .Super(.None)
+            .ScopedSuper => .Super(.Some(Id<Path> { raw: last }))
             .Crate => .Crate
             .Scoped => .Scoped { base: Id<Path> { raw: last }, name: names.Name { id: node.data } }
             .Generic => {
@@ -78,8 +80,15 @@ pub fn Builder.name(mut b: Builder, token: u32, name: names.Name) -> Id<Path> { 
 
 pub fn Builder.self_value(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .SelfValue, token, 0) } }
 pub fn Builder.self_type(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .SelfType, token, 0) } }
-pub fn Builder.super_path(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .Super, token, 0) } }
 pub fn Builder.crate_path(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .Crate, token, 0) } }
+
+/// `base` is what comes before it in `super::super`.
+pub fn Builder.super_path(mut b: Builder, base: Option<Id<Path>>, token: u32) -> Id<Path> {
+    match base {
+        .Some(path) => Id<Path> { raw: one(mut b, .ScopedSuper, token, 0, path.raw) }
+        .None => Id<Path> { raw: push(mut b, .Super, token, 0) }
+    }
+}
 
 /// `token` is the one of the name.
 pub fn Builder.scoped(mut b: Builder, base: Id<Path>, token: u32, name: names.Name) -> Id<Path> {

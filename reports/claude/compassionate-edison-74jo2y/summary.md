@@ -8,8 +8,8 @@ rustc's source.
 | Phase | Implemented | Reviewed | Verified | 10x target |
 |---|---|---|---|---|
 | 1. Lexer | yes | yes | yes | memory yes, time no (5.9x to 7.3x for equal work) |
-| 2. AST | yes | in progress | | |
-| 3. Parser | | | | |
+| 2. AST | yes | yes | yes | memory yes, time no (1.9x to 3.4x for a pass that reads every node) |
+| 3. Parser | in progress | | | |
 
 What missed the target is in [handoff.md](handoff.md), the reviewers' self-assessments in
 [self-assessment.md](self-assessment.md), and questions in [open questions.md](<open questions.md>).
@@ -62,21 +62,28 @@ node covers everything that can't be parsed. Nothing in `ast` is recursive.
 |---|---|---|
 | A node, stored | 8, and 11.0 with what it has in `extra` | 107.3 on average (`Expr` 64, `Item` 144, `Ty` 56, `Pat` 64) |
 | `Id<T>` | 4 | 8 (`Box`) |
-| `Tree` / `Builder`, once per file | 48 / 72 | |
+| `Tree` / `Builder`, once per file | 48 / 80 | |
 | Read on demand, never stored | `Type` 28, `Pat` 28, `Stmt` 36, `Expr` 44, `Item` 76 | |
 
-**Tests:** 38 with phase 1, all pass, 1.8 s wall time. Random trees compared with a plain copy, all 179 kinds, list lengths
-up to 70,000, limits, rewinding, trees a million levels deep, exact spans.
+**Tests:** 41 with phase 1, all pass, 0.6 s wall time (release). Random trees compared with a plain copy, all 172 kinds, list
+lengths up to 70,000, limits, rewinding, trees a million levels deep, exact spans, and 26 mistakes of a parser that
+have to trap.
 
-rozec's numbers are for a **synthetic** tree with rustc's mix of nodes, until there is a parser:
-
-| | rustc, `common.roze` | rozec, synthetic | |
+| Real trees, exported from rustc and rebuilt in rozec | rustc | rozec | |
 |---|---|---|---|
-| Nodes | 450,360 | 330,837 | |
-| Heap | 48.34 MB | 3.63 MB | 13.3x |
-| Walk in source order | 12.2 ms | 2.70 ms | **4.5x** |
-| Walk per node | 27.1 ns | 8.2 ns | 3.3x |
-| All nodes, children first | | 0.20 ms | |
-| Build | | 4.59 ms | |
+| Heap, `common.roze` (450,360 and 325,945 nodes) | 48.34 MB | 3.63 MB | **13.3x** |
+| Walk and read every node, `common.roze` | 12.27 ms | 3.62 ms | **3.4x** |
+| Walk and read every node, 2 MB of rustc's source | 4.70 ms (reviewer's measurement) | 2.50 ms | **1.9x**, an estimate |
+| Walk without reading, `common.roze` | 12.27 ms | 1.01 ms | 12.2x, rustc does more |
+| All nodes, children first | | 0.19 ms | |
+| Build, synthetic tree | | 4.65 ms | |
 
-rustc's `ast::Crate` holds 75.28 MB. 26.61 MB of that is the tokens it keeps for `#[derive]`, which are left out above.
+- rustc's visitor matches on every node to find its children, so "walk and read" is the like for like number.
+- `common.roze` repeats itself, which helps branch prediction on both sides.
+- rustc's `ast::Crate` holds 75.28 MB. 26.61 MB of that is the tokens it keeps for `#[derive]`, left out above.
+
+**Review:** three forms from the rules that the tree couldn't hold (`super::super::x`, a type as a value in a `const`
+block, `..` in a destructuring assignment), and items found by `walk` without their attributes, are fixed. Using an
+outer list while an inner one is open now traps instead of putting the child in the wrong place.
+
+**`package.blood` has `ffi: Ffi {}`** since the review. Only the trap tests need it, as each starts a process.

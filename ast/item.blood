@@ -76,7 +76,7 @@ pub enum Param {
 }
 
 /// The `self` of a function.
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.arena.Ordinal)
 pub enum Receiver {
     /// `self`
     Value
@@ -144,6 +144,9 @@ priv const HAS_TYPE: u32 = 64
 /// The bounds of a trait or alias, or the value of a const.
 priv const HAS_MORE: u32 = 128
 
+/// The word of a `ParamSelf` has the `Receiver` here.
+priv const RECEIVER_SHIFT: u32 = 1
+
 @inline
 priv fn vis_of(first: u32) -> Vis { std.arena.Ordinal.of(((first >> VIS_SHIFT) & 7).to_u64()) }
 
@@ -184,11 +187,11 @@ priv fn Parts.rest<T>(mut parts: Parts, except: u32) -> List<T> {
     part(parts.all, from, except)
 }
 
-/// The attributes and doc comments of an item, field or variant.
+/// The attributes and doc comments of an item, field or variant. `id` can be from a list, where it includes them, or
+/// from `walk` or `all`, which give them and the item itself after each other.
 pub fn Tree.attributes<T: HasAttributes>(tree: Tree, id: Id<T>) -> List<Attribute> {
-    let node = node_at(tree, id.raw)
-    if kind_of(node) != .Attributed { return empty() }
-    part(children<Attribute>(tree, id.raw, node, 0), 0, 1)
+    let raw = if kind_at(tree, id.raw) == .Attributed { id.raw } else if is_inside(tree, id.raw, .Attributed) { id.raw + 1 } else { return empty() }
+    part(children<Attribute>(tree, raw, node_at(tree, raw), 0), 0, 1)
 }
 
 priv trait HasAttributes {}
@@ -208,42 +211,39 @@ impl View for Stmt {
         let kind = kind_of(node)
         match kind {
             .Semi => .Semi(Id<Expr> { raw: last })
-            .LetDeclare => .Let { vis: .Private, pat: Id<Pat> { raw: last }, ty: .None, value: .None, otherwise: .None }
-            .LetDeclareType => .Let { vis: .Private, pat, ty: .Some(Id<Type> { raw: last }), value: .None, otherwise: .None }
-            .LetValue => .Let { vis: .Private, pat, ty: .None, value: .Some(Id<Expr> { raw: last }), otherwise: .None }
+            .LetDeclare => .Let { vis: let_vis(tree, raw), pat: Id<Pat> { raw: last }, ty: .None, value: .None, otherwise: .None }
+            .LetDeclareType => .Let { vis: let_vis(tree, raw), pat, ty: .Some(Id<Type> { raw: last }), value: .None, otherwise: .None }
+            .LetValue => .Let { vis: let_vis(tree, raw), pat, ty: .None, value: .Some(Id<Expr> { raw: last }), otherwise: .None }
             .LetTypeValue => .Let {
-                vis: .Private
+                vis: let_vis(tree, raw)
                 pat: Id<Pat> { raw: extra(tree, node, 1) }
                 ty: .Some(Id<Type> { raw: extra(tree, node, 0) })
                 value: .Some(Id<Expr> { raw: last })
                 otherwise: .None
             }
             .LetElse => .Let {
-                vis: .Private
+                vis: let_vis(tree, raw)
                 pat: Id<Pat> { raw: extra(tree, node, 1) }
                 ty: .None
                 value: .Some(Id<Expr> { raw: extra(tree, node, 0) })
                 otherwise: .Some(Id<Block> { raw: last })
             }
             .LetTypeElse => .Let {
-                vis: .Private
+                vis: let_vis(tree, raw)
                 pat: Id<Pat> { raw: extra(tree, node, 2) }
                 ty: .Some(Id<Type> { raw: extra(tree, node, 1) })
                 value: .Some(Id<Expr> { raw: extra(tree, node, 0) })
                 otherwise: .Some(Id<Block> { raw: last })
             }
-            .LetVisible => {
-                // The one `let` inside. It has no visibility itself, so this goes no deeper.
-                let .Let { pat, ty, value, otherwise, .. } = tree.get(Id<Stmt> { raw: last }) else { return wrong_stmt() }
-                .Let { vis: vis_of(node.data), pat, ty, value, otherwise }
-            }
+            // Only ever around a `let`, so this goes no deeper.
+            .LetVisible => tree.get(Id<Stmt> { raw: last })
             .Empty => .Empty
             .InnerDoc => .InnerDoc
             .Error => .Error
             _ => match SHAPES[std.arena.Ordinal.index(kind)].class {
                 .Item | .Group => .Item(Id<Item> { raw })
                 class => {
-                    assert class is .Expr | .Path | .Block
+                    assert class is .Expr | .Path | .Block | .Type
                     .Expr(Id<Expr> { raw })
                 }
             }
@@ -251,11 +251,13 @@ impl View for Stmt {
     }
 }
 
-@cold
-priv fn wrong_stmt() -> Stmt {
-    assert false
-    .Error
-}
+/// Whether a node is the last child of one of this kind, which then comes right after it.
+@inline
+priv fn is_inside(tree: Tree, raw: u32, kind: Kind) -> bool { raw.to_u64() + 1 < tree.nodes.len() && kind_at(tree, raw + 1) == kind }
+
+/// Of the `let` at `raw`. It is in the node around it.
+@inline
+priv fn let_vis(tree: Tree, raw: u32) -> Vis { if is_inside(tree, raw, .LetVisible) { vis_of(node_at(tree, raw + 1).data) } else { .Private } }
 
 impl View for Item {
     fn read(tree: Tree, attributed: u32) -> Item {
@@ -343,10 +345,7 @@ impl View for Param {
     fn read(tree: Tree, raw: u32) -> Param {
         let node = node_at(tree, raw)
         match kind_of(node) {
-            .ParamSelf => .Receiver(.Value)
-            .ParamMutSelf => .Receiver(.MutValue)
-            .ParamRefSelf => .Receiver(.Ref)
-            .ParamRefMutSelf => .Receiver(.RefMut)
+            .ParamSelf => .Receiver(std.arena.Ordinal.of(((node.data >> RECEIVER_SHIFT) & 3).to_u64()))
             .Param => .Typed { pat: Id<Pat> { raw: node.data }, ty: Id<Type> { raw: raw - 1 } }
             _ => .Untyped(Id<Pat> { raw })
         }
@@ -433,7 +432,7 @@ pub fn Builder.let_stmt(mut b: Builder, token: u32, pat: Id<Pat>, ty: Option<Id<
 
 /// `pub` in front of a `let_stmt`.
 pub fn Builder.visible(mut b: Builder, first: u32, vis: Vis, let_stmt: Id<Stmt>) -> Id<Stmt> {
-    let inside = b.nodes[let_stmt.raw.to_u64()]
+    let inside = node_at(b.tree, let_stmt.raw)
     assert kind_of(inside) is .LetDeclare | .LetDeclareType | .LetValue | .LetTypeValue | .LetElse | .LetTypeElse
     Id<Stmt> { raw: one(mut b, .LetVisible, inside.head >> 8, at(first) | vis_bits(vis), let_stmt.raw) }
 }
@@ -475,7 +474,10 @@ pub fn Builder.type_params(mut b: Builder, open: u32, params: Pending<TypeParam>
 }
 
 pub fn Builder.type_param(mut b: Builder, token: u32, name: names.Name, bounds: Pending<Path>, default: Option<Id<Type>>) -> Id<TypeParam> {
-    if default is .None && b.count(bounds) == 0 { return Id<TypeParam> { raw: push(mut b, .TypeParam, token, name.id) } }
+    if default is .None && b.count(bounds) == 0 {
+        close_list(mut b, bounds.from)
+        return Id<TypeParam> { raw: push(mut b, .TypeParam, token, name.id) }
+    }
     let kind: Kind = if default is .None { .TypeParamBounds } else { .TypeParamDefault }
     Id<TypeParam> { raw: many(mut b, kind, token, [name.id], FEW, bounds.from, and(FEW, default)) }
 }
@@ -519,8 +521,8 @@ pub fn Builder.param(mut b: Builder, pat: Id<Pat>, token: u32, ty: Id<Type>) -> 
 
 /// `token` is the `self`. A `&` and `mut` are right before it.
 pub fn Builder.receiver(mut b: Builder, receiver: Receiver, token: u32) -> Id<Param> {
-    let kind: Kind = match receiver { .Value => .ParamSelf, .MutValue => .ParamMutSelf, .Ref => .ParamRefSelf, .RefMut => .ParamRefMutSelf }
-    Id<Param> { raw: push(mut b, kind, token, 0) }
+    let first = token - match receiver { .Value => 0, .MutValue | .Ref => 1, .RefMut => 2 }
+    Id<Param> { raw: push(mut b, .ParamSelf, token, at(first) | (std.arena.Ordinal.index(receiver).to_u32() << RECEIVER_SHIFT)) }
 }
 
 /// Opens the list of everything between an item's brackets. All parts before it, such as `where`, have to
@@ -559,12 +561,12 @@ pub fn Builder.impl_item(mut b: Builder, token: u32, type_params: Option<Id<Type
 /// `last` is the `;`. A `where` comes after the type.
 pub fn Builder.type_alias(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, bounds: Option<Id<Bounds>>, ty: Option<Id<Type>>, predicates: Option<Id<Where>>, last: u32) -> Id<Item> {
     let flags = flag(type_params, HAS_TYPE_PARAMS) | flag(bounds, HAS_MORE) | flag(ty, HAS_TYPE) | flag(predicates, HAS_WHERE)
-    item(mut b, .TypeAlias, head, flags, and(and(and(and(FEW, type_params), bounds), ty), predicates), b.open.len().to_u32(), FEW, last)
+    item(mut b, .TypeAlias, head, flags, and(and(and(and(FEW, type_params), bounds), ty), predicates), b.open<Node>().from, FEW, last)
 }
 
 /// `last` is the `;`.
 pub fn Builder.const_item(mut b: Builder, head: Head, ty: Option<Id<Type>>, value: Option<Id<Expr>>, last: u32) -> Id<Item> {
-    item(mut b, .Const, head, flag(ty, HAS_TYPE) | flag(value, HAS_MORE), and(and(FEW, ty), value), b.open.len().to_u32(), FEW, last)
+    item(mut b, .Const, head, flag(ty, HAS_TYPE) | flag(value, HAS_MORE), and(and(FEW, ty), value), b.open<Node>().from, FEW, last)
 }
 
 /// `token` is the `use`, `first` is that or the `pub`, and `last` the `;`.
@@ -614,8 +616,11 @@ pub fn Builder.variant_with(mut b: Builder, first: u32, name: names.Name, kind: 
 
 /// Puts attributes on something. Makes no node if there are none, so it can always be called.
 pub fn Builder.with_attributes<T: HasAttributes>(mut b: Builder, attributes: Pending<Attribute>, id: Id<T>) -> Id<T> {
-    if b.count(attributes) == 0 { return id }
-    let token = b.nodes[id.raw.to_u64()].head >> 8
+    if b.count(attributes) == 0 {
+        close_list(mut b, attributes.from)
+        return id
+    }
+    let token = b.tree.token(id)
     Id<T> { raw: many(mut b, .Attributed, token, [], FEW, attributes.from, single(id.raw)) }
 }
 

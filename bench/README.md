@@ -44,15 +44,17 @@ blood run --release bench.ast.main
 
 **The tree is synthetic**, as there is no parser to make a real one. `ast.blood` has a small grammar whose choices are
 as frequent as the nodes that `rustc_ref count` finds in `common.roze`, and makes as many nodes as `common.roze`
-should have, 331,000. The choices are random, unlike in real code, which makes them harder for the branch predictor.
+should have, 331,000. The choices are random, which is harder for the branch predictor than real code, and much harder
+than `common.roze`: that repeats the same 4,000 nodes 81 times, which also makes rustc's walk over it fast.
 It runs 200 times:
 
 - `build`: makes the tree with `ast.Builder`, as a parser would. Most of this time is the grammar itself.
 - `walk`: visits every node in source order, each before its children (`Tree.walk`).
 - `all`: visits every node, children first (`Tree.all`).
-- `read`: `all`, and turns each node into its enum with `Tree.get`.
+- `read`: `walk`, and turns each node into its enum with `Tree.get`, as a pass over the tree does.
 
-`heap` is the capacity of the arrays. Compare `heap` and `walk` with `rustc_ref walk`, which visits the real
-`ast::Crate` of `common.roze`. One node isn't the same on both sides: rustc has 450,360 for that file, because a
+`heap` is the capacity of the arrays, mostly decided by `Builder.new` from the number of tokens. Compare `heap`, `walk` and
+`read` with `rustc_ref walk`, which visits the real `ast::Crate` of `common.roze`. rustc's visitor matches on every node
+to find its children. `walk` uses a table for that, so for a pass that looks at the nodes `read` is the fairer number. One node isn't the same on both sides: rustc has 450,360 for that file, because a
 name as an expression is an `Expr` with a `PathSegment`, and a statement has a node of its own. So compare the
 totals, not only the numbers for each node.

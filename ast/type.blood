@@ -41,8 +41,7 @@ impl View for Type {
             .TypeFn => .Fn { params: children(tree, raw, node, 1), result: .None }
             .TypeFnResult => .Fn { params: part(children<Type>(tree, raw, node, 1), 0, 1), result: .Some(last) }
             .TypeNamed => .Named { name: names.Name { id: node.data }, ty: last }
-            .TypeRef | .TypeRefHalf => .Ref { is_mut: false, ty: last }
-            .TypeRefMut | .TypeRefMutHalf => .Ref { is_mut: true, ty: last }
+            .TypeRef => .Ref { is_mut: node.data & REF_MUT != 0, ty: last }
             .TypeImpl => .Impl(children(tree, raw, node, 0))
             .TypeDyn => .Dyn(Id<Path> { raw: last.raw })
             .TypeInfer => .Infer
@@ -80,8 +79,7 @@ pub fn Builder.type_named(mut b: Builder, token: u32, name: names.Name, ty: Id<T
 }
 
 pub fn Builder.type_ref(mut b: Builder, token: u32, start: Start, is_mut: bool, ty: Id<Type>) -> Id<Type> {
-    let kind: Kind = if start == .Half { if is_mut { .TypeRefMutHalf } else { .TypeRefHalf } } else if is_mut { .TypeRefMut } else { .TypeRef }
-    Id<Type> { raw: one(mut b, kind, token, 0, ty.raw) }
+    Id<Type> { raw: one(mut b, .TypeRef, token, ref_word(token, start, is_mut), ty.raw) }
 }
 
 pub fn Builder.type_impl(mut b: Builder, token: u32, bounds: Pending<Path>) -> Id<Type> {

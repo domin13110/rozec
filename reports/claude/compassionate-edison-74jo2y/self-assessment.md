@@ -38,3 +38,38 @@ doesn't repeat itself.
 - That names are used as the parser will want them: `names/` is tested and measured, but nothing calls it yet.
 - Rust's rules were compared by token and rough class. Error positions have only my own second reading of the
   rules behind them, not rustc's.
+
+## Phase 2: AST
+
+### Round 1: no
+- The tree couldn't hold everything in the rules. `super::super::shop` had no form of its own, `return dyn Instance;` in a
+  `const` block (COMPILER.md, section 12) trapped when read, and `Agent { name, .. } = agent` lost its `..`.
+- Adding to an outer list put the child in the inner one without a word.
+- After a syntax error, the parser had no way to put half a call into an `error` node: lists of expressions didn't fit, and
+  what wasn't in a list stayed behind as a node without a parent.
+- `walk` and `all` gave items without their attributes, and a `pub let` twice, once as private.
+- The only speed reported for reading was in an order that few passes want.
+
+*Done:* all of these are fixed and tested. Measured with real trees.
+
+### Round 2: uncertain
+- My own first version mixed up a flag of `mut self` with half a token. The random test found it.
+- With 1,500 more seeds the random test failed once, because it made a type without brackets the receiver of a method. That was a mistake in the
+  test, not in the tree.
+- 180 random mistakes in the code, and each of the 27 `assert`s removed once. Closing the wrong list, a stale mark and reading past the end of a list
+  could still go unnoticed by the tests.
+
+*Done:* 26 mistakes of a parser are now tested to trap, each in a process of its own.
+
+### Round 3: yes for correctness and memory, no for the time target
+**I would put my name on:**
+- Every form in the 21 examples, RULES.md and COMPILER.md has a place. Checked by reading them one by one, not by a parser.
+- 1,800 seeds of 20 random trees are read back exactly, with spans. Every kind is covered.
+- What is left of the removed `assert`s can't be reached through the public functions, or needs 2^32 nodes.
+- Memory: 13.3x, on the real tree of `common.roze`.
+
+**I would not claim:**
+- "10x faster than rustc." That holds for one walk over one repeating file. A real pass is 1.9x to 3.4x, see [handoff.md](handoff.md).
+- That every mistake of a parser traps. A node that gets no parent, an id used after `rewind`, and two children in the wrong order where neither is the last
+  are not noticed. Comparing the length of `walk` with `Tree.len` finds the first.
+- That the functions are pleasant to use: five small sources were built with them by hand, but no parser has been.
