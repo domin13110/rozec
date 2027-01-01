@@ -1,0 +1,5 @@
+/// The Rozette compiler. Each phase is one self-contained namespace in its own folder.
+Package {
+    name: "rozec"
+    version: "0.1.0"
+}

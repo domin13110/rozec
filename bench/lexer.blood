@@ -1,0 +1,45 @@
+/// Times the lexer on source files. See bench/README.md.
+namespace bench.lexer
+
+priv const RUNS: u64 = 200
+
+/// `bytes` in `ns`, as MB/s.
+priv fn rate(bytes: u64, ns: u64) -> u64 { bytes * 1000 / ns }
+
+/// The bytes of heap that the result holds, counted as the capacity of its four arrays.
+priv fn held(t: lexer.Tokens) -> u64 {
+    t.kinds.cap() * std.mem.size_of<lexer.Kind>() + (t.starts.cap() + t.comments.cap()) * std.mem.size_of<u32>()
+        + t.errors.cap() * std.mem.size_of<lexer.Error>()
+}
+
+priv fn measure(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let src = std.sys.Fs.read(path)?
+    let times: Vec<u64> = []
+    for _ in 0..RUNS {
+        let start = std.perf.now_ns()
+        let tokens = lexer.lex(src)
+        times.push(std.perf.now_ns() - start)
+        tokens.starts.len().black_box()
+    }
+    times.sort()
+    let min = times[0]
+    let median = times[RUNS / 2]
+
+    let allocated = std.perf.heap_bytes()
+    let allocs = std.perf.heap_allocs()
+    let t = lexer.lex(src)
+    allocated = std.perf.heap_bytes() - allocated
+    allocs = std.perf.heap_allocs() - allocs
+    let heap = held(t)
+    let n = src.len()
+    let per_byte = std.text.fmt_f64_fixed(heap.to_f64() / n.to_f64(), 2)
+    "lexer $path source=$n min_ns=$min median_ns=$median min=${rate(n, min)}MB/s median=${rate(n, median)}MB/s heap=$heap heap_per_source_byte=$per_byte tokens=${t.kinds.len()} comments=${t.comments.len()} errors=${t.errors.len()} allocated=$allocated allocs=$allocs\n"
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let paths = std.os.args()
+        if paths.is_empty() { paths = ["bench/corpus/common.roze", "bench/corpus/real.roze"] }
+        for path in paths { std.sys.Stdio.write_out(measure(path)?)? }
+    }
+}

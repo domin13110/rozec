@@ -1,0 +1,286 @@
+/// A second lexer, written from the language rules and not from `lex.blood`: one byte at a time,
+/// with a stack for templates and nothing shared with the real one except `Kind`. The two have to
+/// agree on every token, its end, and every comment, for any input.
+namespace lexer
+
+@derive(Copy, Eq)
+priv struct Seen {
+    kind: Kind
+    start: u32
+    end: u32
+}
+
+priv struct Reference {
+    tokens: Vec<Seen>
+    comments: Vec<Seen>
+}
+
+priv fn ref_kind(text: str) -> Kind {
+    match text {
+        "as" => .As, "async" => .Async, "await" => .Await, "break" => .Break, "const" => .Const
+        "continue" => .Continue, "crate" => .Crate, "dyn" => .Dyn, "else" => .Else, "enum" => .Enum
+        "extern" => .Extern, "false" => .False, "fn" => .Fn, "for" => .For, "if" => .If
+        "impl" => .Impl, "in" => .In, "let" => .Let, "loop" => .Loop, "match" => .Match
+        "mod" => .Mod, "move" => .Move, "mut" => .Mut, "pub" => .Pub, "ref" => .Ref
+        "return" => .Return, "self" => .SelfValue, "Self" => .SelfType, "static" => .Static
+        "struct" => .Struct, "super" => .Super, "trait" => .Trait, "true" => .True, "type" => .Type
+        "unsafe" => .Unsafe, "use" => .Use, "where" => .Where, "while" => .While, "_" => .Underscore
+        "abstract" | "become" | "box" | "do" | "final" | "gen" | "macro" | "override" | "priv" | "try"
+        | "typeof" | "unsized" | "virtual" | "yield" => .Reserved
+        ";" => .Semi, "," => .Comma, "." => .Dot, ".." => .DotDot, "..." => .DotDotDot, "..=" => .DotDotEq
+        ":" => .Colon, "::" => .ColonColon, "(" => .OpenParen, ")" => .CloseParen, "{" => .OpenBrace
+        "}" => .CloseBrace, "[" => .OpenBracket, "]" => .CloseBracket, "@" => .At, "#" => .Pound
+        "?" => .Question, "$" => .Dollar, "~" => .Tilde, "~=" => .TildeEq, "=" => .Eq, "==" => .EqEq
+        "=>" => .FatArrow, "!" => .Bang, "!=" => .Ne, "<" => .Lt, "<=" => .Le, "<<" => .Shl
+        "<<=" => .ShlEq, ">" => .Gt, ">=" => .Ge, ">>" => .Shr, ">>=" => .ShrEq, "-" => .Minus
+        "-=" => .MinusEq, "->" => .Arrow, "&" => .And, "&&" => .AndAnd, "&=" => .AndEq, "|" => .Or
+        "||" => .OrOr, "|=" => .OrEq, "+" => .Plus, "+=" => .PlusEq, "*" => .Star, "*=" => .StarEq
+        "/" => .Slash, "/=" => .SlashEq, "^" => .Caret, "^=" => .CaretEq, "%" => .Percent, "%=" => .PercentEq
+        _ => .Ident
+    }
+}
+
+priv fn ref_letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
+priv fn ref_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+priv fn ref_hex(c: u8) -> bool { ref_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') }
+priv fn ref_word(c: u8) -> bool { ref_letter(c) || ref_digit(c) }
+priv fn ref_space(c: u8) -> bool { c == ' ' || (c >= 9 && c <= 13) }
+priv fn ref_at(src: [u8], i: u64) -> u8 { if i < src.len() { src[i] } else { 0 } }
+priv fn ref_has(src: [u8], i: u64, text: [u8]) -> bool { i + text.len() <= src.len() && src[i..i + text.len()].eq(text) }
+
+priv fn ref_kind_at(src: [u8], from: u64, to: u64) -> Kind {
+    ref_kind(std.text.from_utf8_lossy(src[from..to]))
+}
+
+/// U+0085, U+200E, U+200F, U+2028 and U+2029.
+priv fn ref_high_space(src: [u8], i: u64) -> u64 {
+    if ref_has(src, i, b"\xC2\x85") { return 2 }
+    if ref_has(src, i, b"\xE2\x80\x8E") || ref_has(src, i, b"\xE2\x80\x8F") { return 3 }
+    if ref_has(src, i, b"\xE2\x80\xA8") || ref_has(src, i, b"\xE2\x80\xA9") { return 3 }
+    0
+}
+
+/// The end of an escape in a string or template, given that lexing never fails on a wrong one.
+priv fn ref_escape(src: [u8], i: u64, template: bool) -> u64 {
+    let n = src.len()
+    if i + 1 >= n { return n }
+    let c = src[i + 1]
+    if c == '\r' && ref_at(src, i + 2) == '\n' { return i + 3 }
+    if c == 'x' {
+        if ref_at(src, i + 2) >= '0' && ref_at(src, i + 2) <= '7' && ref_hex(ref_at(src, i + 3)) { return i + 4 }
+        let end = i + 2
+        if ref_hex(ref_at(src, end)) { end += 1 }
+        if end == i + 3 && ref_hex(ref_at(src, end)) { end += 1 }
+        return end
+    }
+    if c == 'u' && ref_at(src, i + 2) == '{' {
+        let end = i + 3
+        while ref_hex(ref_at(src, end)) || ref_at(src, end) == '_' { end += 1 }
+        return if ref_at(src, end) == '}' { end + 1 } else { end }
+    }
+    if c >= 128 {
+        // The whole character, when it is one.
+        for len in 2..=4 {
+            if i + 1 + len <= n && std.bytes.is_valid_utf8(src[i + 1..i + 1 + len]) { return i + 1 + len }
+        }
+    }
+    i + 2
+}
+
+/// The end of a number, and whether it is a float.
+priv fn ref_number(src: [u8], i: u64, after_dot: bool) -> (u64, bool) {
+    let p = i
+    let based = src[i] == '0' && (ref_at(src, i + 1) == 'x' || ref_at(src, i + 1) == 'o' || ref_at(src, i + 1) == 'b')
+    let hex = based && src[i + 1] == 'x'
+    if based { p += 2 }
+    while ref_digit(ref_at(src, p)) || ref_at(src, p) == '_' || (hex && ref_hex(ref_at(src, p))) { p += 1 }
+    let float = false
+    if !after_dot {
+        let exponent = !based && (ref_at(src, p) == 'e' || ref_at(src, p) == 'E')
+        let next = ref_at(src, p + 1)
+        if ref_at(src, p) == '.' && next != '.' && !ref_letter(next) && next < 128 {
+            float = true
+            p += 1
+            while ref_digit(ref_at(src, p)) || (ref_digit(next) && ref_at(src, p) == '_') { p += 1 }
+            exponent = ref_digit(next) && (ref_at(src, p) == 'e' || ref_at(src, p) == 'E')
+        }
+        if exponent {
+            float = true
+            p += 1
+            if ref_at(src, p) == '+' || ref_at(src, p) == '-' { p += 1 }
+        }
+    }
+    while ref_word(ref_at(src, p)) { p += 1 }
+    (p, float)
+}
+
+priv fn ref_lex(src: [u8]) -> Reference {
+    let n = src.len()
+    let tokens: Vec<Seen> = []
+    let comments: Vec<Seen> = []
+    // The open braces of each template hole that `i` is in.
+    let holes: Vec<u64> = []
+    let i: u64 = if ref_has(src, 0, b"\xEF\xBB\xBF") { 3 } else { 0 }
+    if ref_has(src, i, b"#!") {
+        let j = i + 2
+        while ref_space(ref_at(src, j)) { j += 1 }
+        if ref_at(src, j) != '[' { while i < n && src[i] != '\n' { i += 1 } }
+    }
+    while i < n {
+        let c = src[i]
+        let start = i
+        let kind = Kind.Unknown
+        if ref_space(c) {
+            i += 1
+            continue
+        }
+        if ref_high_space(src, i) > 0 {
+            i += ref_high_space(src, i)
+            continue
+        }
+        if c == '/' && (ref_at(src, i + 1) == '/' || ref_at(src, i + 1) == '*') {
+            let doc = false
+            let third = ref_at(src, i + 2)
+            let fourth = ref_at(src, i + 3)
+            if src[i + 1] == '/' {
+                doc = third == '!' || (third == '/' && fourth != '/')
+                while i < n && src[i] != '\n' { i += 1 }
+                if i < n && src[i - 1] == '\r' { i -= 1 }
+            } else {
+                doc = third == '!' || (third == '*' && fourth != '*' && fourth != '/')
+                let depth: u64 = 1
+                i += 2
+                while i < n && depth > 0 {
+                    if ref_has(src, i, b"/*") {
+                        depth += 1
+                        i += 2
+                    } else if ref_has(src, i, b"*/") {
+                        depth -= 1
+                        i += 2
+                    } else { i += 1 }
+                }
+            }
+            let seen = Seen { kind: if third == '!' { .DocInner } else { .DocOuter }, start: start.to_u32(), end: i.to_u32() }
+            if doc { tokens.push(seen) } else { comments.push(seen) }
+            continue
+        }
+        if ref_has(src, i, b"--") {
+            while i < n && src[i] != '\n' { i += 1 }
+            continue
+        }
+        if c == '#' {
+            let j = i + 1
+            while ref_space(ref_at(src, j)) { j += 1 }
+            if ref_at(src, j) != '[' && ref_at(src, j) != '!' && ref_at(src, i + 1) != '?' {
+                while i < n && src[i] != '\n' { i += 1 }
+                continue
+            }
+        }
+
+        // A string starts at the word in front of it, as in `b"..."`.
+        let quote = i
+        if ref_letter(c) { while ref_word(ref_at(src, quote)) { quote += 1 } }
+        let raw = ref_has(src, i, b"r") && quote == i + 1 || (ref_has(src, i, b"br") || ref_has(src, i, b"cr")) && quote == i + 2
+        let open = quote
+        if raw { while ref_at(src, open) == '#' { open += 1 } }
+        if ref_at(src, open) == '"' {
+            kind = .Str
+            i = open + 1
+            let hashes = open - quote
+            let closed = false
+            while i < n && !closed {
+                if raw && src[i] == '"' {
+                    let count: u64 = 0
+                    i += 1
+                    while count < hashes && ref_at(src, i) == '#' {
+                        count += 1
+                        i += 1
+                    }
+                    closed = count == hashes
+                } else if src[i] == '"' {
+                    closed = true
+                    i += 1
+                } else if src[i] == '\\' && !raw {
+                    i = ref_escape(src, i, false)
+                } else { i += 1 }
+            }
+        } else if c == '`' || (c == '}' && holes.len() > 0 && holes[holes.len() - 1] == 0) {
+            if c == '}' { holes.truncate(holes.len() - 1) }
+            i += 1
+            let hole = false
+            let closed = false
+            while i < n && !hole && !closed {
+                if src[i] == '\\' { i = ref_escape(src, i, true) }
+                else if ref_has(src, i, b"{{") { i += 2 }
+                else {
+                    hole = src[i] == '{'
+                    closed = src[i] == '`'
+                    i += 1
+                }
+            }
+            if hole { holes.push(0) }
+            kind = if c == '`' { if hole { .TemplateHead } else { .Template } } else if hole { .TemplateMiddle } else { .TemplateTail }
+        } else if ref_letter(c) || c >= 128 {
+            i = quote
+            if quote == start + 1 && c == 'r' && ref_at(src, i) == '#' && ref_letter(ref_at(src, i + 1)) {
+                i += 1
+                while ref_word(ref_at(src, i)) { i += 1 }
+                kind = .Ident
+            } else {
+                while i < n && (ref_word(src[i]) || (src[i] >= 128 && ref_high_space(src, i) == 0)) { i += 1 }
+                kind = ref_kind_at(src, start, i)
+            }
+        } else if ref_digit(c) {
+            let after_dot = tokens.len() > 0 && tokens[tokens.len() - 1].kind == .Dot
+            let (end, float) = ref_number(src, i, after_dot)
+            i = end
+            kind = if float { .Float } else { .Int }
+        } else if c == '\'' {
+            let first = ref_at(src, i + 1)
+            let one: u64 = 0
+            for len in 1..=4 {
+                if one == 0 && i + 1 + len < n && std.bytes.is_valid_utf8(src[i + 1..i + 1 + len]) { one = len }
+            }
+            if one > 0 && first != '\\' && src[i + 1 + one] == '\'' {
+                kind = .Char
+                i += one + 2
+            } else if ref_word(first) || first >= 128 {
+                i += 1
+                while ref_word(ref_at(src, i)) || ref_at(src, i) >= 128 { i += 1 }
+                kind = .Label
+                if ref_at(src, i) == '\'' {
+                    kind = .Char
+                    i += 1
+                }
+            } else {
+                kind = .Char
+                i += 1
+                while i < n {
+                    if src[i] == '\'' {
+                        i += 1
+                        break
+                    }
+                    if src[i] == '/' || (src[i] == '\n' && ref_at(src, i + 1) != '\'') { break }
+                    i += if src[i] == '\\' && i + 1 < n { 2 } else { 1 }
+                }
+            }
+        } else {
+            let len: u64 = 3
+            while len > 1 && (i + len > n || ref_kind_at(src, i, i + len) is .Ident) { len -= 1 }
+            kind = ref_kind_at(src, i, i + len)
+            if kind is .Ident {
+                kind = .Unknown
+                while i < n && !ref_space(src[i]) && !ref_word(src[i]) && src[i] < 128 && src[i] != '"' && src[i] != '`'
+                    && src[i] != '\'' && ref_kind_at(src, i, i + 1) is .Ident { i += 1 }
+            } else { i += len }
+            if holes.len() > 0 {
+                let top = holes.len() - 1
+                if c == '{' { holes[top] += 1 }
+                if c == '}' { holes[top] -= 1 }
+            }
+        }
+        tokens.push(Seen { kind, start: start.to_u32(), end: i.to_u32() })
+    }
+    tokens.push(Seen { kind: .Eof, start: n.to_u32(), end: n.to_u32() })
+    Reference { tokens, comments }
+}
