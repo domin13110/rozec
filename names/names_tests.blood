@@ -1,0 +1,76 @@
+namespace names
+
+test "sizes stay as they are" {
+    assert std.mem.size_of<Name>() == 4
+    assert std.mem.size_of<Slot>() == 8
+}
+
+test "the same text has the same id" {
+    let names = Names.new()
+    let src = b"agent Agent agent agent2 _ a r r#type type r#[x] r#1; abcdefgh abcdefghi abcdefg agent"
+    assert names.add(src, 0).id == 0
+    assert names.add(src, 6).id == 1
+    assert names.add(src, 12).id == 0
+    assert names.add(src, 18).id == 2
+    assert names.text(names.add(src, 25)).eq(b"_")
+    assert names.text(names.add(src, 27)).eq(b"a")
+    assert names.text(names.add(src, 29)).eq(b"r")
+    let raw = names.add(src, 31)
+    assert names.text(raw).eq(b"type")
+    assert names.add(src, 38) == raw
+    // Not raw names, so this is the name `r`.
+    assert names.text(names.add(src, 43)).eq(b"r")
+    assert names.text(names.add(src, 49)).eq(b"r")
+    for at in [54u64, 63, 73] { assert names.text(names.add(src, at)).len() == [8u64, 9, 7][(at - 54) / 9] }
+    // At the very end of the source.
+    assert names.add(src, src.len() - 5).id == 0
+    assert names.len() == 10
+}
+
+/// Every length around the 8, 16 and 32 bytes that are read at once, followed by every kind of byte,
+/// and at every distance from the end of the source.
+test "names of every length, next to anything" {
+    let names = Names.new()
+    let letters = b"Zz09_aAbcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_________abcdefgh"
+    for len in 1..80 {
+        let want = names.add(letters[0..len], 0)
+        assert names.len() == len && names.text(want).eq(letters[0..len])
+        for next in [0u8, ' ', '/', ':', '@', '[', '^', '`', '{', 128, 255] {
+            for more in [0u64, 1, 7, 15, 16, 31, 40] {
+                let src = b"=".to_vec()
+                src.push_bytes(letters[0..len])
+                src.push(next)
+                // Letters again, which must not count.
+                for _ in 0..more { src.push('x') }
+                assert names.add(src, 1) == want
+                let raw = b"r#".to_vec()
+                raw.push_bytes(src[1..])
+                assert names.add(raw, 0) == want
+            }
+        }
+        // A different last byte is another name.
+        let other = letters[0..len].to_vec()
+        other[len - 1] = if len % 2 == 0 { '8' } else { '7' }
+        if other[len - 1] == letters[len - 1] { continue }
+        let scratch = Names.new()
+        assert scratch.add(letters[0..len], 0) != scratch.add(other, 0)
+    }
+}
+
+/// So many that the table grows often, and that several pairs have the same 32-bit hash.
+test "many names keep their ids" {
+    let names = Names.new()
+    let count: u64 = 300_000
+    for round in 0..2 {
+        for i in 0..count {
+            let text: Vec<u8> = []
+            if i % 3 == 0 { text.push_bytes(b"a_name_over_sixteen_bytes_") }
+            text.push('n')
+            text.push_u64(i)
+            let name = names.add(text, 0)
+            assert name.id.to_u64() == i
+            if round == 1 { assert names.text(name).eq(text) }
+        }
+    }
+    assert names.len() == count
+}

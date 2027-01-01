@@ -5,15 +5,18 @@ users run) on corpora that rozec also reads. Needs `rustup component add rustc-d
 
     RUSTC_BOOTSTRAP=1 cargo build --release
     export LD_LIBRARY_PATH=$(rustc --print sysroot)/lib
-    target/release/rustc_ref gen ../../research/langauge_examples ../corpus
+    target/release/rustc_ref gen ../../research/langauge_examples ../corpus $(rustc --print sysroot)/lib/rustlib/rustc-src/rust/compiler
     target/release/rustc_ref lex|stream|parse FILE [iterations]
 
 - `gen` writes `real.roze` (the examples as they are, repeated) and `common.roze` (the same code
   reduced to syntax that rustc also accepts: no Luau block comments, backtick strings turned into
-  `"..."`, each file wrapped in a `fn`). Only `common.roze` is valid for `stream` and `parse`.
+  `"..."`, each file wrapped in a `fn`). Only `common.roze` is valid for `parse`. It also writes `rust.rs`:
+  12 MB of rustc's own source, which unlike the others doesn't repeat itself. `lex` and `stream` take it.
 - `lex`: `rustc_lexer::tokenize` alone. Stores nothing, classifies no keywords, interns nothing.
 - `stream`: `rustc_parse` lexing into token trees, with interning.
 - `parse`: source text to `ast::Crate` (includes lexing).
+- `stream` and `parse` don't time `SourceFile::new`, which hashes the source (MD5) and finds its lines. That
+  is about 11 ms and 1 MB on `common.roze`, and rozec doesn't do it.
 - Memory is the change in live glibc heap bytes (`mallinfo2`) while the result is still held. For
   `parse`, `heap` is the AST after the parser and its tokens are dropped; `heap_with_tokens` is before.
 - Time is the minimum and the median over the iterations.

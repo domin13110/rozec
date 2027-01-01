@@ -105,10 +105,33 @@ fn generate(from: &str, to: &str) {
     std::fs::write(format!("{to}/common.roze"), common).unwrap();
 }
 
+/// Rust that doesn't repeat itself: rustc's own source, until it is 12 MB.
+fn rust(dir: &std::path::Path, out: &mut String) {
+    let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    for p in paths {
+        if out.len() > 12_000_000 {
+            return;
+        } else if p.is_dir() {
+            rust(&p, out);
+        } else if p.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(p).unwrap();
+            // A script's first line is only allowed at the start of a file.
+            if !text.starts_with("#!/") {
+                out.push_str(&text);
+                out.push('\n');
+            }
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args[1] == "gen" {
-        return generate(&args[2], &args[3]);
+        generate(&args[2], &args[3]);
+        let mut out = String::new();
+        rust(std::path::Path::new(&args[4]), &mut out);
+        return std::fs::write(format!("{}/rust.rs", args[3]), out).unwrap();
     }
     // Big blocks stay on the heap, so that pages are warm after the first iteration.
     unsafe { mallopt(-3, 1 << 30); mallopt(-1, i32::MAX); }
@@ -131,19 +154,21 @@ fn main() {
             }
             mode => rustc_span::create_default_session_globals_then(|| {
                 let psess = ParseSess::new();
-                let copy = src.clone();
+                // Hashes the source (MD5) and finds its lines, which rozec doesn't do, so it isn't timed.
+                // Below, rustc finds this file again by its name and ignores the empty text.
+                let name = FileName::anon_source_code(&src[..1]);
+                psess.source_map().new_source_file(name.clone(), src.clone());
                 let before = live();
                 let start = Instant::now();
-                let name = FileName::anon_source_code(&src[..1]);
                 if mode == "stream" {
-                    let r = rustc_parse::unwrap_or_emit_fatal(rustc_parse::source_str_to_stream(&psess, name, copy, None));
+                    let r = rustc_parse::unwrap_or_emit_fatal(rustc_parse::source_str_to_stream(&psess, name, String::new(), None));
                     times.push(start.elapsed().as_nanos() as u64);
                     bytes = live() - before;
                     note = format!("trees={}", r.len());
                     black_box(r);
                 } else {
                     let mut p = rustc_parse::unwrap_or_emit_fatal(
-                        rustc_parse::new_parser_from_source_str(&psess, name, copy, StripTokens::Nothing));
+                        rustc_parse::new_parser_from_source_str(&psess, name, String::new(), StripTokens::Nothing));
                     let krate = p.parse_crate_mod().unwrap_or_else(|e| { e.emit(); std::process::exit(1) });
                     times.push(start.elapsed().as_nanos() as u64);
                     let with_tokens = live() - before;

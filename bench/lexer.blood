@@ -3,37 +3,104 @@ namespace bench.lexer
 
 priv const RUNS: u64 = 200
 
-/// `bytes` in `ns`, as MB/s.
-priv fn rate(bytes: u64, ns: u64) -> u64 { bytes * 1000 / ns }
+/// What rustc's `stream` also does: gives every name an id, and matches the brackets.
+priv struct Rest {
+    names: names.Names
+    ids: Vec<names.Name>
+    unmatched: u64
+}
 
-/// The bytes of heap that the result holds, counted as the capacity of its four arrays.
+priv fn rest(src: [u8], tokens: lexer.Tokens) -> Rest {
+    let all = names.Names.new()
+    let found = find(tokens.kinds)
+    let ids: Vec<names.Name> = Vec.filled(found.names.len(), names.Name { id: 0 })
+    let page: u32 = 0
+    for i in 0..found.names.len() { ids[i] = all.add(src, tokens.next_start(found.names[i].to_u64(), mut page).to_u64()) }
+    Rest { names: all, ids, unmatched: unmatched(found.brackets) }
+}
+
+priv struct Found {
+    /// Indexes of tokens.
+    names: Vec<u32>
+    brackets: Vec<lexer.Kind>
+}
+
+/// Without a branch on the kind, which would be mispredicted all the time.
+priv fn find(kinds: [lexer.Kind]) -> Found {
+    let names: Vec<u32> = Vec.filled(kinds.len() + 1, 0)
+    let brackets: Vec<lexer.Kind> = Vec.filled(kinds.len() + 1, .Eof)
+    let name: u64 = 0
+    let bracket: u64 = 0
+    for i in 0..kinds.len() {
+        names[name] = i.to_u32()
+        name += if kinds[i] == .Ident { 1 } else { 0 }
+        brackets[bracket] = kinds[i]
+        bracket += if kinds[i] is .OpenParen | .CloseParen | .OpenBrace | .CloseBrace | .OpenBracket | .CloseBracket { 1 } else { 0 }
+    }
+    names.truncate(name)
+    brackets.truncate(bracket)
+    Found { names, brackets }
+}
+
+priv fn unmatched(brackets: [lexer.Kind]) -> u64 {
+    let closes: Vec<lexer.Kind> = []
+    let count: u64 = 0
+    for i in 0..brackets.len() {
+        match brackets[i] {
+            .OpenParen => closes.push(.CloseParen)
+            .OpenBrace => closes.push(.CloseBrace)
+            .OpenBracket => closes.push(.CloseBracket)
+            _ => {
+                let depth = closes.len()
+                if depth > 0 && closes[depth - 1] == brackets[i] { closes.truncate(depth - 1) } else { count += 1 }
+            }
+        }
+    }
+    count + closes.len()
+}
+
+/// The bytes of heap that the result holds, counted as the capacity of its arrays.
 priv fn held(t: lexer.Tokens) -> u64 {
-    t.kinds.cap() * std.mem.size_of<lexer.Kind>() + (t.starts.cap() + t.comments.cap()) * std.mem.size_of<u32>()
+    t.kinds.cap() * std.mem.size_of<lexer.Kind>() + t.lows.cap() * std.mem.size_of<u16>() + (t.pages.cap() + t.comments.cap()) * std.mem.size_of<u32>()
         + t.errors.cap() * std.mem.size_of<lexer.Error>()
+}
+
+/// Runs are sorted: the first is the fastest, and the middle one the median.
+priv fn line(what: str, path: str, bytes: u64, times: Vec<u64>, heap: u64) -> str {
+    let median = times[RUNS / 2]
+    let per_byte = std.text.fmt_f64_fixed(heap.to_f64() / bytes.to_f64(), 2)
+    "$what $path source=$bytes min_ns=${times[0]} median_ns=$median median=${bytes * 1000 / median}MB/s heap=$heap heap_per_source_byte=$per_byte"
 }
 
 priv fn measure(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let src = std.sys.Fs.read(path)?
-    let times: Vec<u64> = []
+    let lex_times: Vec<u64> = []
+    let stream_times: Vec<u64> = []
     for _ in 0..RUNS {
         let start = std.perf.now_ns()
         let tokens = lexer.lex(src)
-        times.push(std.perf.now_ns() - start)
-        tokens.starts.len().black_box()
+        lex_times.push(std.perf.now_ns() - start)
+        tokens.kinds.len().black_box()
     }
-    times.sort()
-    let min = times[0]
-    let median = times[RUNS / 2]
+    for _ in 0..RUNS {
+        let start = std.perf.now_ns()
+        let tokens = lexer.lex(src)
+        let more = rest(src, tokens)
+        stream_times.push(std.perf.now_ns() - start)
+        more.unmatched.black_box()
+    }
+    lex_times.sort()
+    stream_times.sort()
 
     let allocated = std.perf.heap_bytes()
     let allocs = std.perf.heap_allocs()
     let t = lexer.lex(src)
     allocated = std.perf.heap_bytes() - allocated
     allocs = std.perf.heap_allocs() - allocs
+    let more = rest(src, t)
     let heap = held(t)
-    let n = src.len()
-    let per_byte = std.text.fmt_f64_fixed(heap.to_f64() / n.to_f64(), 2)
-    "lexer $path source=$n min_ns=$min median_ns=$median min=${rate(n, min)}MB/s median=${rate(n, median)}MB/s heap=$heap heap_per_source_byte=$per_byte tokens=${t.kinds.len()} comments=${t.comments.len()} errors=${t.errors.len()} allocated=$allocated allocs=$allocs\n"
+    let ids = more.ids.cap() * std.mem.size_of<names.Name>()
+    "${line("lex", path, src.len(), lex_times, heap)} tokens=${t.kinds.len()} comments=${t.comments.len()} errors=${t.errors.len()} allocated=$allocated allocs=$allocs\n${line("stream", path, src.len(), stream_times, heap + ids)} names=${more.ids.len()} different=${more.names.len()} unmatched=${more.unmatched}\n"
 }
 
 pub fn main() fails { std.sys.IoError } {

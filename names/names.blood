@@ -1,0 +1,155 @@
+/// Names as numbers: every different name gets the next id, so that comparing two names is comparing
+/// two `u32`. Knows nothing about tokens; whoever reads a name from the source adds it here.
+namespace names
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Name {
+    pub id: u32
+}
+
+/// All names of one compilation, whatever file they are from.
+pub struct Names {
+    /// The texts, one after the other, and `PADDING` zeros.
+    priv text: Vec<u8>
+    /// Where each text ends, without the padding.
+    priv ends: Vec<u32>
+    /// A hash table with open addressing. Its length is a power of two, and at most half is used.
+    priv slots: Vec<Slot>
+}
+
+@derive(Copy)
+priv struct Slot {
+    /// The upper bits say where a name belongs, so growing doesn't need the text.
+    hash: u32
+    /// The id plus one. 0 is an empty slot.
+    name: u32
+}
+
+/// Texts are compared 16 bytes at a time, also the last one.
+priv const PADDING: u64 = 16
+
+/// Names up to this long fit in two words and are hashed and compared without a loop.
+priv const SHORT: u64 = 15
+
+priv const FIRST_SLOTS: u64 = 1024
+
+/// Keeps the first `len` bytes of a word.
+priv const KEEP: [u64; 9] = [0, 0xFF, 0xFFFF, 0xFF_FFFF, 0xFFFF_FFFF, 0xFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF, 0xFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF]
+
+pub fn Names.new() -> Names {
+    Names { text: Vec.filled(PADDING, 0), ends: [], slots: Vec.filled(FIRST_SLOTS, Slot { hash: 0, name: 0 }) }
+}
+
+pub fn Names.len(names: Names) -> u64 { names.ends.len() }
+
+pub fn Names.text(names: Names, name: Name) -> [u8] {
+    let i = name.id.to_u64()
+    names.text[names.start(i)..names.ends[i].to_u64()]
+}
+
+@inline(always)
+priv fn Names.start(names: Names, i: u64) -> u64 { if i == 0 { 0 } else { names.ends[i - 1].to_u64() } }
+
+/// The id of the name that starts at `at`, and ends where the letters, digits and `_` do.
+/// `r#type` is the name `type`. A name with bytes outside ASCII, which the lexer has reported, gets
+/// the id of what comes before them.
+@inline
+pub fn Names.add(mut names: Names, src: [u8], at: u64) -> Name {
+    if at + 2 * PADDING > src.len() { return names.add_last(src, at) }
+    // A letter or `_`, which are all above the digits.
+    let raw = src[at] == 'r' && src[at + 1] == '#' && src[at + 2] > '9' && word_bytes(src, at + 2) > 0
+    let start = if raw { at + 2 } else { at }
+    let len = word_bytes(src, start)
+    if len > SHORT { return names.add_long(src, start) }
+    let a = std.bytes.load_u64_le(src, start) & KEEP[std.num.min(len, 8)]
+    let b = std.bytes.load_u64_le(src, start + 8) & KEEP[std.num.max(len, 8) - 8]
+    let hash = hash_of(a, b)
+    let slot = names.first_slot(hash)
+    loop {
+        let found = names.slots[slot]
+        if found.name == 0 { return names.insert(src[start..start + len], hash, slot) }
+        if found.hash == hash {
+            let i = found.name.to_u64() - 1
+            let from = names.start(i)
+            let same = names.ends[i].to_u64() - from == len && std.bytes.load_u64_le(names.text, from) & KEEP[std.num.min(len, 8)] == a
+                && std.bytes.load_u64_le(names.text, from + 8) & KEEP[std.num.max(len, 8) - 8] == b
+            if same { return Name { id: found.name - 1 } }
+        }
+        slot = (slot + 1) & (names.slots.len() - 1)
+    }
+}
+
+/// How many of the 16 bytes at `at` are in a name, before the first that isn't.
+@inline(always)
+priv fn word_bytes(src: [u8], at: u64) -> u64 {
+    let v = std.simd.u8x16.load(src, at)
+    let letter = std.simd.u8x16.in_range(v | std.simd.u8x16.splat(32), 'a', 'z')
+    let word = letter | std.simd.u8x16.in_range(v, '0', '9') | (v == std.simd.u8x16.splat('_'))
+    (word.bitmask().to_u64() ^ 0x1FFFF).trailing_zeros()
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn hash_of(a: u64, b: u64) -> u32 {
+    (((a ^ (b * 0x9E37_79B9_7F4A_7C15)) * 0xD6E8_FEB8_6659_FD93) >> 32).to_u32()
+}
+
+@inline(always)
+priv fn Names.first_slot(names: Names, hash: u32) -> u64 { (hash.to_u64() * names.slots.len()) >> 32 }
+
+/// For a name so close to the end of the source that 16 bytes can't be read from it.
+@cold
+priv fn Names.add_last(mut names: Names, src: [u8], start: u64) -> Name {
+    let padded = src[start..].to_vec()
+    for _ in 0..2 * PADDING { padded.push(0) }
+    names.add(padded, 0)
+}
+
+/// `start` is after any `r#`.
+@inline(never)
+priv fn Names.add_long(mut names: Names, src: [u8], start: u64) -> Name {
+    let hash: u32 = 0
+    let end = start
+    while end + PADDING <= src.len() && word_bytes(src, end) == PADDING {
+        hash = hash_of(std.bytes.load_u64_le(src, end) ^ hash.to_u64(), std.bytes.load_u64_le(src, end + 8))
+        end += PADDING
+    }
+    while end < src.len() && is_word(src[end]) {
+        hash = hash_of(src[end].to_u64(), hash.to_u64())
+        end += 1
+    }
+    let text = src[start..end]
+    let slot = names.first_slot(hash)
+    loop {
+        let found = names.slots[slot]
+        if found.name == 0 { return names.insert(text, hash, slot) }
+        let name = Name { id: found.name - 1 }
+        if found.hash == hash && names.text(name).eq(text) { return name }
+        slot = (slot + 1) & (names.slots.len() - 1)
+    }
+}
+
+priv fn is_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+/// `slot` is the empty one where the search for the name ended.
+@cold
+priv fn Names.insert(mut names: Names, text: [u8], hash: u32, slot: u64) -> Name {
+    names.text.truncate(names.text.len() - PADDING)
+    names.text.push_bytes(text)
+    names.ends.push(names.text.len().to_u32())
+    for _ in 0..PADDING { names.text.push(0) }
+    let count = names.ends.len()
+    names.slots[slot] = Slot { hash, name: count.to_u32() }
+    if count * 2 > names.slots.len() { names.grow() }
+    Name { id: count.to_u32() - 1 }
+}
+
+priv fn Names.grow(mut names: Names) {
+    let old = std.mem.replace(mut names.slots, Vec.filled(names.slots.len() * 2, Slot { hash: 0, name: 0 }))
+    for entry in old {
+        if entry.name == 0 { continue }
+        let slot = names.first_slot(entry.hash)
+        while names.slots[slot].name != 0 { slot = (slot + 1) & (names.slots.len() - 1) }
+        names.slots[slot] = entry
+    }
+}

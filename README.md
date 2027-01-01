@@ -8,6 +8,7 @@ Each phase is one namespace in its own folder and doesn't import the others' int
 | Folder | What |
 |---|---|
 | `lexer/` | Source bytes to tokens: `lexer.lex(src)`. `kind.blood` has the token kinds, `error.blood` the errors, `scan.blood` finds the end of one token, `lex.blood` is the lexer itself |
+| `names/` | Names to `u32` ids: `names.Names.add(src, start)`. For the parser to call on each `Ident` |
 | `bench/` | Benchmarks and the rustc numbers to compare with, see [bench/README.md](bench/README.md) |
 | `research/` | The language: [RULES.md](research/RULES.md), [COMPILER.md](research/COMPILER.md) and the examples |
 

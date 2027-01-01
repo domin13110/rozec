@@ -300,7 +300,7 @@ priv fn quote_end(src: [u8], start: u64, mut errors: Vec<Error>) -> (u64, Kind) 
         let end = run_end(src, at, WORD | HIGH)
         if byte_at(src, end) == '\'' { return char_found(start, end + 1, mut errors) }
         if is(c, DIGIT) { add(mut errors, start, end, .BadLabel) }
-        else if word_end(src, at) < end { add(mut errors, start, end, .NonAscii) }
+        else if word_end(src, at) < end && std.bytes.is_valid_utf8_range(src, at, end) { add(mut errors, start, end, .NonAscii) }
         return (end, .Label)
     }
     while at < len {

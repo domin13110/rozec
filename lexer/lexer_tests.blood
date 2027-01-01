@@ -5,39 +5,34 @@ namespace lexer
 priv fn agrees(src: [u8]) -> bool {
     let t = lex(src)
     let slow = lex_with(src, false)
-    if t.kinds != slow.kinds || t.starts != slow.starts || t.comments != slow.comments || t.errors != slow.errors { return false }
+    if t.kinds != slow.kinds || t.lows != slow.lows || t.pages != slow.pages || t.comments != slow.comments || t.errors != slow.errors { return false }
     let want = ref_lex(src)
-    if t.kinds.len() != want.tokens.len() || t.comments.len() != want.comments.len() { return false }
-    for i in 0..t.kinds.len() {
-        if want.tokens[i] != (Seen { kind: t.kinds[i], start: t.starts[i], end: t.end(src, i) }) { return false }
-    }
-    for i in 0..t.comments.len() {
-        if want.comments[i].start != t.comments[i] || want.comments[i].end != Tokens.comment_end(src, t.comments[i]) { return false }
-    }
-    for i in 0..t.errors.len() {
-        let e = t.errors[i]
-        if e.start > e.end || e.end.to_u64() > src.len() || (i > 0 && t.errors[i - 1].start > e.start) { return false }
-    }
-    covers(t, src)
-}
-
-/// Puts tokens and comments back in order. What is between them must be whitespace, or an error.
-priv fn covers(t: Tokens, src: [u8]) -> bool {
+    if t.kinds.len() != want.tokens.len() || t.lows.len() != t.kinds.len() || t.comments.len() != want.comments.len() { return false }
     let at: u64 = first_token(src)
     let comment: u64 = 0
+    let page: u32 = 0
     for i in 0..t.kinds.len() {
-        let start = t.starts[i].to_u64()
-        while comment < t.comments.len() && t.comments[comment].to_u64() < start {
-            if !is_gap(t, src, at, t.comments[comment].to_u64()) { return false }
-            at = Tokens.comment_end(src, t.comments[comment]).to_u64()
+        let seen = Seen { kind: t.kinds[i], start: t.start(i), end: t.end(src, i) }
+        if want.tokens[i] != seen || t.next_start(i, mut page) != seen.start { return false }
+        while comment < t.comments.len() && t.comments[comment] < seen.start {
+            let found = Seen { kind: want.comments[comment].kind, start: t.comments[comment], end: Tokens.comment_end(src, t.comments[comment]) }
+            if want.comments[comment] != found || !is_gap(t, src, at, found.start.to_u64()) { return false }
+            at = found.end.to_u64()
             comment += 1
         }
-        if !is_gap(t, src, at, start) { return false }
-        at = t.end(src, i).to_u64()
+        if !is_gap(t, src, at, seen.start.to_u64()) { return false }
+        at = seen.end.to_u64()
+    }
+    if t.errors.len() != want.errors.len() { return false }
+    for i in 0..t.errors.len() {
+        // The order of two that start at the same place doesn't matter.
+        if !want.errors.contains(t.errors[i]) || !t.errors.contains(want.errors[i]) { return false }
+        if i > 0 && t.errors[i - 1].start > t.errors[i].start { return false }
     }
     at == src.len() && comment == t.comments.len()
 }
 
+/// Whether `from..to` is only whitespace and errors.
 priv fn is_gap(t: Tokens, src: [u8], from: u64, to: u64) -> bool {
     if from > to { return false }
     let at = from
@@ -65,8 +60,8 @@ test "sizes stay as they are" {
     assert std.mem.size_of<Kind>() == 1
     assert std.mem.size_of<Error.Code>() == 1
     assert std.mem.size_of<Error>() == 12
-    // Four `Vec`s, once per file.
-    assert std.mem.size_of<Tokens>() == 96
+    // Five `Vec`s, once per file.
+    assert std.mem.size_of<Tokens>() == 120
     assert std.mem.size_of<Hole>() == 8
 }
 
@@ -145,11 +140,12 @@ test "the parser can split what is too long" {
 test "strings" {
     assert clean(b"\"\" \"a // b\" \"\\\"\" \"\\\\\" \"`{\"", [.Str, .Str, .Str, .Str, .Str])
     assert clean(b"\"two\nlines\\\n   \\n\\r\\t\\0\\'\\x7f\\u{1F600}\\u{1_0}\"", [.Str])
+    assert clean(b"\"\\u{0} \\u{D7FF} \\u{E000} \\u{10FFFF} \\u{00_00_41}\"", [.Str])
     assert clean(b"r\"\\\" r#\"a\"b\"# r##\"\"#\"##;", [.Str, .Str, .Str, .Semi])
     let src = b"x(\"a\\\"b\") + r#\"c\"#"
     let t = lex(src)
-    assert src[t.starts[2].to_u64()..t.end(src, 2).to_u64()].eq(b"\"a\\\"b\"")
-    assert src[t.starts[5].to_u64()..t.end(src, 5).to_u64()].eq(b"r#\"c\"#")
+    assert src[t.start(2).to_u64()..t.end(src, 2).to_u64()].eq(b"\"a\\\"b\"")
+    assert src[t.start(5).to_u64()..t.end(src, 5).to_u64()].eq(b"r#\"c\"#")
 }
 
 test "templates" {
@@ -196,7 +192,7 @@ test "whitespace, byte order mark and shebang" {
     let sources: Vec<[u8]> = [b"", b" ", b"\r\n", b"\t\x0B\x0C\r\n ", b"\xEF\xBB\xBF", b"#!/bin/rozec", b"// x", b"/* x */", b"\xE2\x80\xA8\xC2\x85\xE2\x80\x8E\xE2\x80\x8F\xE2\x80\xA9"]
     for text in sources {
         let t = lex(text)
-        assert t.kinds == [.Eof] && t.starts == [text.len().to_u32()] && t.errors.is_empty() && agrees(text)
+        assert t.kinds == [.Eof] && t.start(0).to_u64() == text.len() && t.errors.is_empty() && agrees(text)
     }
     assert clean(b"\xEF\xBB\xBF#!/bin/rozec\nlet x;\r\nlet y;\r", [.Let, .Ident, .Semi, .Let, .Ident, .Semi])
     assert clean(b"#! [derive(Clone)]", [.Pound, .Bang, .OpenBracket, .Ident, .OpenParen, .Ident, .CloseParen, .CloseBracket])
@@ -249,6 +245,7 @@ test "every error, and lexing goes on after it" {
         Wrong { src: b"\"\\u{}\" b", code: .BadUnicodeEscape, start: 1, end: 5 }
         Wrong { src: b"\"\\u{41\" b", code: .BadUnicodeEscape, start: 1, end: 6 }
         Wrong { src: b"\"\\u{D800}\" b", code: .BadUnicodeEscape, start: 1, end: 9 }
+        Wrong { src: b"\"\\u{dfff}\" b", code: .BadUnicodeEscape, start: 1, end: 9 }
         Wrong { src: b"\"\\u{110000}\" b", code: .BadUnicodeEscape, start: 1, end: 11 }
         Wrong { src: b"\"\\u{0000041}\" b", code: .BadUnicodeEscape, start: 1, end: 12 }
         Wrong { src: b"\"\\u{_41}\" b", code: .BadUnicodeEscape, start: 1, end: 8 }
@@ -303,18 +300,30 @@ test "a source over the offset limit is refused" {
     // Zeroed memory that is never read, so it costs nothing.
     let src = Vec.zeroed_u8(std.u32.MAX.to_u64() + 1)
     let t = lex(src)
-    assert t.kinds == [.Eof] && t.starts == [0]
+    assert t.kinds == [.Eof] && t.start(0) == 0
     assert t.errors == [Error { start: 0, end: 0, code: .TooLong }]
 }
 
 test "memory follows the number of tokens" {
-    // Thin at first and dense later, which is the worst case for guessing the size.
-    let src: Vec<u8> = []
-    for _ in 0..20_000 { src.push_bytes(b"// nothing here\n") }
-    for _ in 0..200_000 { src.push_bytes(b"a;") }
-    let t = lex(src)
-    assert t.kinds.len() == 400_001
-    assert t.kinds.cap() < t.kinds.len() * 5 / 4 && t.starts.cap() < t.starts.len() * 5 / 4
+    // One token per byte, next to text without any, in both orders and alternating.
+    let dense: Vec<u8> = Vec.filled(300_000, ';')
+    let thin: Vec<u8> = []
+    for _ in 0..20_000 { thin.push_bytes(b"// nothing here\n") }
+    for order in 0..5 {
+        let src: Vec<u8> = []
+        if order == 1 { src.push_bytes(thin) }
+        if order < 2 { src.push_bytes(dense) }
+        if order == 2 { src.push_bytes(dense[0..1100]) }
+        if order == 3 { for i in 0..50 { src.push_bytes(if i % 2 == 0 { thin[0..6400] } else { dense[0..6400] }) } }
+        if order == 0 || order == 2 || order == 4 { src.push_bytes(thin) }
+        let allocated = std.perf.heap_bytes()
+        let t = lex(src)
+        allocated = std.perf.heap_bytes() - allocated
+        assert t.kinds.cap() == t.lows.cap()
+        assert t.kinds.cap() <= t.kinds.len() * 9 / 8 + 2 * BLOCK
+        // Everything together, also what was copied from and freed while it grew.
+        assert allocated < 30 * t.kinds.len() + 4 * src.len() + 100_000
+    }
 }
 
 /// Everything above and more, at every offset in a block, at the end of the source and before more.
@@ -337,12 +346,71 @@ test "tokens at every offset of a block" {
     }
 }
 
+/// Starts are stored without their high bits, so what matters is what is right before, on and after
+/// every 64 KB.
+test "tokens around the end of a page" {
+    let pieces: Vec<[u8]> = [b"x", b"continue", b"a_very_long_name_that_is_over_sixty_four_bytes_so_that_it_fills_a_whole_block", b">>=", b"1.5", b"r\"s\""
+        b"br#\"s\"#", b"r#type", b"// c", b"/// d", b"`t{x}u`", b"`t{`{y}", b"'a", b"--", b"\xC3\xA9", b"}", b"a.1.2"]
+    for piece in pieces {
+        for before in [1u64, 2, 3, 5, 9, 64, 65, 72] {
+            let src: Vec<u8> = []
+            for _ in 0..65536 - before { src.push('\n') }
+            src.push_bytes(piece)
+            assert agrees(src)
+            src.push_bytes(b"\n x + `{y}` => 1..=2; \"z\" // the end of the source is over 64 bytes away from the token.......\n;")
+            assert agrees(src)
+        }
+    }
+}
+
+test "starts in a source of many pages" {
+    let src: Vec<u8> = []
+    // Without spaces, with one token for each two bytes, and over more than one page.
+    for _ in 0..70_000 { src.push_bytes(b"a;") }
+    // Pages without a token, in a comment, a string and a template.
+    src.push_bytes(b"/*")
+    for _ in 0..200_000 { src.push('x') }
+    src.push_bytes(b"*/b\"")
+    for _ in 0..70_000 { src.push('x') }
+    src.push_bytes(b"\"`")
+    for _ in 0..140_000 { src.push('x') }
+    src.push_bytes(b"{c}`")
+    for _ in 0..70_000 { src.push(' ') }
+    assert agrees(src)
+    let t = lex(src)
+    assert t.pages.len() == src.len() >> 16
+    assert t.start(0) == 0 && t.start(139_999) == 139_999
+    assert src[t.start(140_000).to_u64()] == 'b' && t.kinds[140_000] == .Str
+    // Out of order too.
+    let last = t.kinds.len() - 1
+    assert t.start(last).to_u64() == src.len() && t.start(1) == 1
+}
+
 /// Pieces that have rules of their own, and the bytes that start or end them.
-priv const PIECES: [str; 66] = [
+priv const PIECES: [str; 70] = [
     "x", "r", "b", "br", "self", "async", "number", "continue", "abstracts", "_", "1", "0", "12", "0x", "0b1", "1e", "9_", ".", "..", "=", "==", "=>"
     "<", ">", ">>", "&", "|", "-", "--", "/", "//", "///", "//!", "/*", "*/", "/**", "*", "!", ":", "::", ";", ",", "(", ")", "[", "]", "{", "}", "{{", "}}"
-    "`", "`", "\"", "\"", "'", "\\", "\\x", "\\u{", "#", "#[", "r#", "\n", "\r\n", " ", "é", "\u{2028}"
+    "`", "`", "\"", "\"", "'", "\\", "\\x", "\\u{", "#", "#[", "r#", "\n", "\r\n", " ", "é", "\u{2028}", "u8", "e5", "0o8", "{value:#?}"
 ]
+
+/// Each takes time in proportion to its length, where a mistake would rescan from an early place for
+/// every later one. At 400 KB, that is the difference between milliseconds and minutes.
+test "long sources take linear time" {
+    let long: Vec<u8> = Vec.filled(200_000, 'a')
+    let repeated: Vec<[u8]> = [b"\n#", b"\"", b"'", b"`", b"`{", b"{", b"/*", b"r#", b"#", b"\\", b"\xFF", b"\xC3\xA9", b"}", b"1.", b"--", b"\"#", b"r#\"", b"a\xE2\x80\xA8"]
+    for piece in repeated {
+        let src = long.clone()
+        while src.len() < 2 * long.len() { src.push_bytes(piece) }
+        let start = std.perf.now_ns()
+        let t = lex(src)
+        assert std.perf.now_ns() - start < 2_000_000_000
+        let from = std.perf.now_ns()
+        let total: u64 = 0
+        let limit = std.num.min(t.kinds.len(), 1000)
+        for i in 0..limit { total += t.end(src, i).to_u64() }
+        assert total > 0 && std.perf.now_ns() - from < 2_000_000_000
+    }
+}
 
 test "random pieces lex like the reference" (seed: u64) {
     let random = std.rand.seeded(seed)
@@ -352,6 +420,8 @@ test "random pieces lex like the reference" (seed: u64) {
         for _ in 0..count {
             src.push_str(PIECES[random.below(PIECES.len())])
             if random.below(4) == 0 { src.push(' ') }
+            // Any byte, so also broken UTF-8 inside names, strings and comments.
+            if random.below(40) == 0 { src.push(random.below(256).to_u8()) }
         }
         assert agrees(src)
     }
