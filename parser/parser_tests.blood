@@ -1,0 +1,391 @@
+namespace parser
+
+/// What the source becomes, see shape_tests.blood. Errors don't show here.
+priv fn shape(src: str) -> str fails { std.Malformed, ast.TooManyTokens } {
+    let s = read(src)?
+    shape_of(s.src, s.tokens, s.names, s.parsed.tree)?
+}
+
+/// Checks that each source is valid, and becomes what is next to it.
+priv fn all_are(cases: Vec<(str, str)>) fails { std.Malformed, ast.TooManyTokens } {
+    for (src, want) in cases {
+        assert is_valid(src)
+        assert shape(src)? == want
+    }
+}
+
+/// Checks that each source is valid, and is already written like `shape` does.
+priv fn all_same(sources: Vec<str>) fails { std.Malformed, ast.TooManyTokens } {
+    for src in sources {
+        assert is_valid(src)
+        assert shape(src)? == src
+    }
+}
+
+test "sizes stay as they are" {
+    assert std.mem.size_of<Error>() == 12
+    assert std.mem.size_of<Error.Code>() == 1
+}
+
+test "statements" {
+    all_same([
+        "", ";", "a; b; c", "let a;", "let a: number;", "let a = 1;", "let a: number = 1;", "let mut a = 1;", "let (a, b) = c;", "let Some(a) = b else {return_it();};",
+        "let Some(a): Option<str> = b else {a};", "pub let a = 1;", "pub(crate) let a: number = 1;", "{a; b}", "{}", "{};",
+    ])?
+    all_are([
+        ("let a = b else { c() };", "let a = b else {c()};"),
+        ("let (..5, ..) = a;", "let ((..5), ..) = a;"),
+        ("//! a file\n//! of mine\nlet a = 1;", "//! let a = 1;"),
+        ("{ //! a block\n a }", "{//! a}"),
+        // These need no `;`, and what follows is another statement.
+        ("if a {} else {} (b);", "if a {} else {} (b);"),
+        ("match a {} - b;", "match a {} (-b);"),
+        ("loop {} [a];", "loop {} [a];"),
+        ("for a in b {} &c;", "for a in b {} (&c);"),
+        ("while a {} *b = c;", "while a {} ((*b) = c);"),
+        ("{} || a;", "{} (|| a);"),
+        ("'a: {} && b;", "'a: {} (&(&b));"),
+        // Except when it can only go on.
+        ("match a {}.b + c;", "(match a {}.b + c);"),
+        ("if a {} else {}? - b;", "(if a {} else {}? - b);"),
+        ("{ a }.b()(c)[d]", "{a}.b()(c)[d]"),
+        ("let a = match b {} - c;", "let a = (match b {} - c);"),
+        ("-{ a } + b;", "((-{a}) + b);"),
+    ])?
+}
+
+test "values" {
+    all_same([
+        "1", "1_000", "0xFF", "2.5", "1e3", "\"a\"", "r#\"a\"#", "true", "false", "a", "self", "Self", "crate::a", "super::a", "super::super::a", "self::a", "a::b::c", "a::<b>::c",
+        "a::<b, [c]>", "a::<>", "<a>::b", "<a as b>::c", "<[a] as b<c>>::d::<e>", "Self::a", "()", "(a)", "(a,)", "(a, b)", "[]", "[a]", "[a, b]", "[a; 3]", "A {}", "A {a}",
+        "A {a: 1, b}", "A {a, ..b}", "A {..b}", "a::B {c: d}", "Self {a: 1}", "a()", "a(b)", "a(b, c)", "a.b", "a.b.c", "a.1", "a.1.2", "a.4294967295", "a.b()", "a.b(c, d)", "a.b::<c>()", "a.b::<<c>::d>()",
+        "a.b::<c, d>(e)", "a[b]", "a[b][c]", "a[0]", "a?", "a??.b?", "if a {}", "if a {b} else {c}", "if a {} else if b {} else {c}", "while a {}", "loop {}", "for a in b {}",
+        "for (a, b) in c.d() {}", "'a: loop {}", "'a: while b {}", "'a: for b in c {}", "'a: {}", "match a {}", "match a {b => c}", "match a {b if c => d, _ => e}",
+    ])?
+    // Those that `shape` puts in brackets.
+    for src in [
+        "-a", "!a", "*a", "&a", "&mut a", "a + b", "a = b", "a += b", "..", "a..", "..b", "a..b", "..=b", "a..=b", "|| a", "|a| b", "|a, b| c", "|a: b, (c, d)| e",
+        "move |a| b", "move || {}", "|a| -> b {c}", "break", "break a", "break 'a", "break 'a b", "continue", "continue 'a", "return", "return a",
+    ] { assert is_valid(src) && shape(src)? == "($src)" }
+    all_are([
+        ("r#type.r#match()", "type.match()"),
+        ("f(a, b,)", "f(a, b)"),
+        ("[a, b,]", "[a, b]"),
+        ("(a, b,)", "(a, b)"),
+        ("A { a: 1, b, }", "A {a: 1, b}"),
+        ("a.b::<c,>(d,)", "a.b::<c>(d)"),
+        ("&&&&mut a", "(&(&(&(&mut a))))"),
+        ("|a||b| a + b", "(|a| (|b| (a + b)))"),
+        ("|| || a", "(|| (|| a))"),
+        ("|a: b| -> c { d }", "(|a: b| -> c {d})"),
+        ("|a,| b", "(|a| b)"),
+        ("|(a | b)| c", "(|((a | b))| c)"),
+        ("|| -> a {} (b)", "(|| -> a {})(b)"),
+        ("match a { | b | c => d, e => {} f => g }", "match a {(b | c) => d, e => {}, f => g}"),
+        ("match a { b => {} (c, d) => e }", "match a {b => {}, (c, d) => e}"),
+        ("match a { b => {}.c, d => if e {} f => g }", "match a {b => {}.c, d => if e {}, f => g}"),
+        ("match a { b => c = d, _ => return, }", "match a {b => (c = d), _ => (return)}"),
+        ("match a { b if let Some(c) = d && e => f }", "match a {b if ((let Some(c) = d) && e) => f}"),
+        ("return a + b", "(return (a + b))"),
+        ("a || return", "(a || (return))"),
+        ("break 'a b + c", "(break 'a (b + c))"),
+        ("return |a| a", "(return (|a| a))"),
+        ("-5.a()", "(-5.a())"),
+    ])?
+}
+
+test "templates" {
+    all_are([
+        ("``", "``"),
+        ("`{a}`", "`{a}`"),
+        ("`a {b.c()} d {e + 1} f`", "`{b.c()}{(e + 1)}`"),
+        ("`{a:?} {b:#?} {c:.2} {d:}`", "`{a:?}{b:#?}{c:.2}{d}`"),
+        ("`{a::b:?}`", "`{a::b:?}`"),
+        ("`{ {1} }`", "`{{1}}`"),
+        ("`a {`b {c}`} d`", "`{`{c}`}`"),
+        ("`{{a}} {b}`", "`{b}`"),
+        ("f(`{a}`, `{b}`)", "f(`{a}`, `{b}`)"),
+        ("`{if a { \"b\" } else { \"c\" }}`", "`{if a {\"b\"} else {\"c\"}}`"),
+    ])?
+}
+
+test "what is not a struct in a condition" {
+    all_are([
+        ("if a {}", "if a {}"),
+        ("if a == b {}", "if (a == b) {}"),
+        ("if (A { b: 1 }) == a {}", "if ((A {b: 1}) == a) {}"),
+        ("if f(A { b }) {}", "if f(A {b}) {}"),
+        ("if a[A {}.b] {}", "if a[A {}.b] {}"),
+        ("while !a {}", "while (!a) {}"),
+        ("match a { b => c }", "match a {b => c}"),
+        ("for a in b {}", "for a in b {}"),
+        ("for a in 1.. {}", "for a in (1..) {}"),
+        ("for a in .. {}", "for a in (..) {}"),
+        ("for a in 1..b {}", "for a in (1..b) {}"),
+        ("if a = b {}", "if (a = b) {}"),
+        ("if || a {}", "if (|| a) {}"),
+        ("while break {}", "while (break) {}"),
+        ("if { a } {}", "if {a} {}"),
+        ("match A::B { _ => A { b } }", "match A::B {_ => A {b}}"),
+        ("if a { A { b } } else { c }", "if a {A {b}} else {c}"),
+        // A guard has no block after it.
+        ("match a { b if c == D { e } => f }", "match a {b if (c == D {e}) => f}"),
+    ])?
+}
+
+test "`let` in conditions" {
+    all_are([
+        ("if let Some(a) = b {}", "if (let Some(a) = b) {}"),
+        ("while let Some(a) = b.pop() {}", "while (let Some(a) = b.pop()) {}"),
+        ("if let a = b && c {}", "if ((let a = b) && c) {}"),
+        ("if a && let b = c && d && let e = f {}", "if (((a && (let b = c)) && d) && (let e = f)) {}"),
+        ("if let a = b == c {}", "if (let a = (b == c)) {}"),
+        ("if let | a | b = c {}", "if (let (a | b) = c) {}"),
+        ("if let 1..=5 = a {}", "if (let (1..=5) = a) {}"),
+        ("if a == (b || c) && let d = e {}", "if ((a == ((b || c))) && (let d = e)) {}"),
+    ])?
+}
+
+/// Every operator between two values, in groups from loose to tight, as in the Rust reference.
+priv const GROUPS: [[str; 11]; 11] = [
+    ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="],
+    ["..", "..=", "", "", "", "", "", "", "", "", ""],
+    ["||", "", "", "", "", "", "", "", "", "", ""],
+    ["&&", "", "", "", "", "", "", "", "", "", ""],
+    ["==", "!=", "<", ">", "<=", ">=", "", "", "", "", ""],
+    ["|", "", "", "", "", "", "", "", "", "", ""],
+    ["^", "", "", "", "", "", "", "", "", "", ""],
+    ["&", "", "", "", "", "", "", "", "", "", ""],
+    ["<<", ">>", "", "", "", "", "", "", "", "", ""],
+    ["+", "-", "", "", "", "", "", "", "", "", ""],
+    ["*", "/", "%", "", "", "", "", "", "", "", ""],
+]
+
+priv fn with(a: str, op: str, b: str) -> str { if op.starts_with("..") { "($a$op$b)" } else { "($a $op $b)" } }
+
+test "precedence of every two operators" {
+    let count: u64 = 0
+    for i in 0..GROUPS.len() {
+        for first in GROUPS[i] {
+            if first.is_empty() { continue }
+            for j in 0..GROUPS.len() {
+                for second in GROUPS[j] {
+                    if second.is_empty() { continue }
+                    count += 1
+                    let src = "a $first b $second c;"
+                    let to_left = "${with(with("a", first, "b"), second, "c")};"
+                    let to_right = "${with("a", first, with("b", second, "c"))};"
+                    // Comparisons and ranges can't be chained, and nothing looser comes after a range.
+                    if (i == j && (i == 1 || i == 4)) || (i == 1 && j == 0) {
+                        let s = read(src)?
+                        assert s.parsed.errors.len() == 1
+                        let want: Error = if i == 4 { Error { first: 1, last: 3, code: .ComparisonChain } } else { Error { first: 3, last: 3, code: .ExpectedSemi } }
+                        assert s.parsed.errors[0] == want
+                        continue
+                    }
+                    assert is_valid(src)
+                    assert shape(src)? == (if i > j || (i == j && i != 0) { to_left } else { to_right })
+                }
+            }
+            // What is in front of a value and after it binds tighter than all of them.
+            for front in ["-", "!", "*", "&"] {
+                assert shape("${front}a $first ${front}b;")? == "${with("(${front}a)", first, "(${front}b)")};"
+                assert shape("${front}a.b()? $first ${front}c[d].1;")? == "${with("(${front}a.b()?)", first, "(${front}c[d].1)")};"
+            }
+            assert shape("a $first |b| c $first d;")? == "${with("a", first, "(|b| ${with("c", first, "d")})")};" || i == 1 || i == 4
+            assert shape("(a $first b) $first (c $first d)")?.starts_with("((") || i == 1 || i == 4
+        }
+    }
+    assert count == 31 * 31
+}
+
+test "longer chains" {
+    all_are([
+        ("a + b * c - d / e % f", "((a + (b * c)) - ((d / e) % f))"),
+        ("a = b += c", "(a = (b += c))"),
+        ("a || b && c || d", "((a || (b && c)) || d)"),
+        ("a == b && c != d || e <= f", "(((a == b) && (c != d)) || (e <= f))"),
+        ("a & b == c", "((a & b) == c)"),
+        ("a | b ^ c & d << e + f * g", "(a | (b ^ (c & (d << (e + (f * g))))))"),
+        ("1..a + 1", "(1..(a + 1))"),
+        ("a..b == c", "(a..(b == c))"),
+        ("a = b..c", "(a = (b..c))"),
+        ("-a * -b", "((-a) * (-b))"),
+        ("!a && !b", "((!a) && (!b))"),
+        ("-7 % 3", "((-7) % 3)"),
+        ("*a.b += 1", "((*a.b) += 1)"),
+        ("&a == &b", "((&a) == (&b))"),
+        ("a - -b", "(a - (-b))"),
+        ("a & &b", "(a & (&b))"),
+        ("a &&& b", "(a && (&b))"),
+        ("a >> b > c", "((a >> b) > c)"),
+        ("a + || b + c", "(a + (|| (b + c)))"),
+    ])?
+}
+
+test "the left side of an assignment" {
+    all_are([
+        ("_ = a;", "(_ = a);"),
+        ("(a, _) = b;", "((a, _) = b);"),
+        ("[a, .., b] = c;", "([a, (..), b] = c);"),
+        ("A { a, .. } = b;", "(A {a, ..} = b);"),
+        ("A { a: (b, _), .. } = c;", "(A {a: (b, _), ..} = c);"),
+        ("f(|| { _ = a; });", "f((|| {(_ = a);}));"),
+    ])?
+}
+
+test "patterns" {
+    let cases: Vec<(str, str)> = [
+        ("_", "_"), ("a", "a"), ("mut a", "mut a"), ("a @ 1", "a @ 1"), ("mut a @ (b, c)", "mut a @ (b, c)"), ("1", "1"), ("-1", "(-1)"), ("-2.5", "(-2.5)"), ("\"a\"", "\"a\""), ("true", "true"),
+        ("1..5", "(1..5)"), ("1..=5", "(1..=5)"), ("1..", "(1..)"), ("..5", "(..5)"), ("..=5", "(..=5)"), ("-1..=1", "((-1)..=1)"), ("A::B..=A::C", "(A::B..=A::C)"), ("A..B", "(A..B)"), ("..A::B", "(..A::B)"),
+        ("A::B", "A::B"), ("Self::A", "Self::A"), ("crate::a::B", "crate::a::B"), ("<A as B>::C", "<A as B>::C"), ("A::<b>::C", "A::<b>::C"),
+        ("Some(a)", "Some(a)"), ("Some(a,)", "Some(a)"), ("A::B(a, _, ..)", "A::B(a, _, ..)"), ("A()", "A()"),
+        ("A {}", "A {}"), ("A { a, mut b, c: 1, .. }", "A {a, mut b, c: 1, ..}"), ("A { .. }", "A {..}"), ("A { a: B { b }, }", "A {a: B {b}}"),
+        ("()", "()"), ("(a)", "(a)"), ("(a,)", "(a,)"), ("(a, b)", "(a, b)"), ("(..)", "(..,)"), ("(a, .., b)", "(a, .., b)"), ("(.., a)", "(.., a)"),
+        ("[]", "[]"), ("[a]", "[a]"), ("[a, ..]", "[a, ..]"), ("[a, b @ .., c]", "[a, b @ .., c]"), ("[a, b @ .., c,]", "[a, b @ .., c]"), ("[1.., 2]", "[(1..), 2]"),
+        ("(a | b)", "((a | b))"), ("(| a | b)", "((a | b))"), ("Some(1 | 2)", "Some((1 | 2))"), ("r#type", "type"),
+    ]
+    for (src, want) in cases {
+        for (before, after) in [("let ", " = a;"), ("if let ", " = a {}"), ("match a { ", " => b }"), ("for ", " in a {}"), ("fn a(", ": b) {}"), ("|", "| b"), ("f(|a, ", ": b| c)")] {
+            assert is_valid("$before$src$after")
+            assert shape("$before$src$after")?.contains(want)
+        }
+    }
+    all_are([
+        ("match a { b | c => d }", "match a {(b | c) => d}"),
+        ("match a { | b => d }", "match a {b => d}"),
+        ("for | a in b {}", "for a in b {}"),
+    ])?
+}
+
+test "types" {
+    let same: Vec<str> = [
+        "a", "a::b", "crate::a::B", "super::a", "self::a", "Self", "Self::Item", "a<b>", "a<b, c>", "a<>", "a<b<c>>", "a<b<c<d>>>", "a<b<c<d<e>>>>", "<a as b>::c", "<<a>::b as c<d<e>>>::f", "a<b>::c<d>",
+        "a<b = c>", "a<b: c + d>", "a<\"name\", b>", "a<<b>::c>", "[a]", "[[a]]", "()", "(a)", "(a,)", "(a, b)", "fn()", "fn(a, b) -> c", "fn(a: b) -> [c]", "fn() -> fn() -> a", "&a", "&mut a", "&[a]",
+        "&&a", "&&mut a", "&mut (a, b)", "&dyn a", "dyn a", "dyn a<b>", "dyn a::b", "_", "!", "const {a}",
+    ]
+    for ty in same {
+        for (before, after) in [("let a: ", " = b;"), ("fn a(b: ", ") {}"), ("struct A {a: ", "}"), ("type A = ", ";"), ("let a: [", "];"), ("let a: a<", ">;"), ("let a: a<b<", ">>;"), ("const a: ", ";")] {
+            assert is_valid("$before$ty$after") && shape("$before$ty$after")? == "$before$ty$after"
+        }
+    }
+    all_are([
+        ("fn a(b: &impl c) -> impl d + e {}", "fn a(b: &impl c) -> impl d + e {}"),
+        ("fn a(b: &(impl c + d)) {}", "fn a(b: &(impl c + d)) {}"),
+        ("fn a(b: [impl c]) {}", "fn a(b: [impl c]) {}"),
+        ("let a: b::<c> = d;", "let a: b<c> = d;"),
+        ("let a: b<c,> = d;", "let a: b<c> = d;"),
+        ("let a: b<c>= d;", "let a: b<c> = d;"),
+        ("let a: b<c<d>>= e;", "let a: b<c<d>> = e;"),
+        ("let a: dyn (b);", "let a: dyn b;"),
+        ("let a: fn(b, c,);", "let a: fn(b, c);"),
+        ("let a: fn(_: b);", "let a: fn(_: b);"),
+        ("fn a() -> const { b } { c }", "fn a() -> const {b} {c}"),
+        ("fn a() -> Option<const { return dyn B; }>;", "fn a() -> Option<const {(return type(dyn B));}>;"),
+        ("fn a() -> const { match b { 1 => fn() -> c, _ => [d] } };", "fn a() -> const {match b {1 => type(fn() -> c), _ => [d]}};"),
+    ])?
+}
+
+test "items" {
+    all_same([
+        "fn a() {}", "pub fn a() {}", "pub(crate) fn a() {}", "pub(super) fn a() {}", "pub(self) fn a() {}", "fn a();", "fn a(b: c) -> d {e}", "fn a(mut b: c, (d, e): f) {}", "fn a<T>(b: T) -> T {b}",
+        "fn a<T: B + C, D>(e: T) {}", "fn a<T>() where T: B + C, [T]: D {}", "fn a(b: c) -> d;",
+        "struct A;", "struct A(b);", "struct A(pub b, c);", "struct A<T>(T) where T: B;", "struct A {}", "struct A {b: c}", "struct A {pub b: c, d: e}", "pub struct A<T> {b: T}", "struct A<T: B = c> {b: T}",
+        "struct A<T> where T: B {c: T}", "struct A(pub (b, c));", "struct A(pub (crate::b));", "struct A(pub (crate::b, c));", "struct A(pub (b));", "struct A(pub(crate) b);",
+        "enum A {}", "enum A {B, C}", "enum A {B(c, d), E {f: g}, H}", "pub enum A<T> where T: B {C(T)}",
+        "trait A {}", "trait A: B + C {}", "trait A<T> where T: B {}", "trait A {fn a(&self); fn b(&mut self, c: d) {} fn e(self) -> f; fn g(mut self); type H; type I: J; const K: l;}",
+        "impl A {}", "impl A for B {}", "impl<T> A<T> for B<T> {}", "impl<T: A> B for [T] where T: C {}", "impl A {fn b(&self) {} pub fn c() -> Self {} const D: e = 1; type F = g;}", "impl A<str> for number {}",
+        "impl a::B for c::D {}", "type A = b;", "type A<T> = [T];", "const A: b = 1;", "pub const A: b = 1;", "const A: b;", "const _: b = 1;",
+        "use a;", "use a::b;", "pub use a::b;", "use crate::a::b;", "use super::super::a;", "use self::a;", "use a::*;", "use a::{thread};", "use std::a::{thread};", "use std::{a::thread};", "use std::a::{b::{thread}};", "use a::{b, c};", "use a::b as c;", "use a as _;", "use a::{self, b::{c, d as e}, f::*};", "use {a, b};", "use *;",
+        "#[a] fn b() {}", "#[derive(Eq, Clone)] struct A;", "#[bridge(paste_name = \"A\")] fn a();", "#[a] #[b::c] #[d(e(f), g = 1)] fn h() {}", "struct A {#[a] b: c, #[d] pub e: f}", "enum A {#[a] B, #[c] D(e)}",
+        "impl A {#[a] fn b() {}}", "trait A {#[a] fn b();}",
+    ])?
+    all_are([
+        ("struct A(pub b, c,);", "struct A(pub b, c);"),
+        ("impl<> A {}", "impl A {}"),
+        ("#[derive(PartialEq,)] #[derive(Clone, Copy)] struct A;", "#[derive(PartialEq)] #[derive(Clone, Copy)] struct A;"),
+        ("#[derive(Copy)] #[derive(Clone)] struct A;", "#[derive(Copy)] #[derive(Clone)] struct A;"),
+        ("fn a(b: c,) {}", "fn a(b: c) {}"),
+        ("fn a<T,>() where T: B, {}", "fn a<T>() where T: B {}"),
+        ("impl<T,> A<T,> {}", "impl<T> A<T> {}"),
+        ("impl <A as B>::C {}", "impl <A as B>::C {}"),
+        ("use a::{b, c,};", "use a::{b, c};"),
+        ("fn a<T: B + >() {}", "fn a<T: B>() {}"),
+        ("fn a<T: >() {}", "fn a<T>() {}"),
+        ("fn a<T: (B)>() {}", "fn a<T: B>() {}"),
+        ("trait A: B<\"name\", str> + C<\"name\", str> {}", "trait A: B<\"name\", str> + C<\"name\", str> {}"),
+        ("impl<T: A> B<\"parent\", T> for C {}", "impl<T: A> B<\"parent\", T> for C {}"),
+        ("/// a\n/// b\nfn c() {}", "/// fn c() {}"),
+        ("/// a\n#[b]\n/// c\npub struct D { /// e\n f: g, /** h */ i: j }", "/// #[b] /// pub struct D {/// f: g, /// i: j}"),
+        ("enum A { /// b\n C, /// d\n E }", "enum A {/// C, /// E}"),
+        ("impl A { /// b\n fn c() {} }", "impl A {/// fn c() {}}"),
+        ("fn a() { fn b() {} struct C; b() }", "fn a() {fn b() {} struct C; b()}"),
+        ("impl DataModel { #[bridge(paste_name = \"GetService\")] pub fn get_service(&self, name: str) -> const { match name { \"Players\" => Players, _ => panic(`{name} is not a service`) } }; }",
+            "impl DataModel {#[bridge(paste_name = \"GetService\")] pub fn get_service(&self, name: str) -> const {match name {\"Players\" => Players, _ => panic(`{name}`)}};}"),
+        ("#[bridge(paste_name = \"workspace\")] pub const workspace: Workspace;", "#[bridge(paste_name = \"workspace\")] pub const workspace: Workspace;"),
+    ])?
+}
+
+test "nodes have exact places" {
+    let src = "let a: Option<List<str>> = b.c(1)?;\npub fn d(&mut self) {}"
+    let s = read(src)?
+    let tree: view ast.Tree = s.parsed.tree
+    // 0 let, 1 a, 2 :, 3 Option, 4 <, 5 List, 6 <, 7 str, 8 >>, 9 =, 10 b, 11 ., 12 c, 13 (, 14 1, 15 ), 16 ?, 17 ;, 18 pub, 19 fn
+    let stmts = tree.get(tree.root()).stmts
+    let .Let { pat, ty: .Some(ty), value: .Some(value), .. } = tree.get(tree.at(stmts, 0)) else { return assert false }
+    assert tree.span(tree.at(stmts, 0)) == ast.Span { first: 0, last: 16, skip: 0, take: 0 }
+    assert tree.token(pat) == 1
+    assert tree.span(ty) == ast.Span { first: 3, last: 8, skip: 0, take: 2 }
+    let .Path(path) = tree.get(ty) else { return assert false }
+    let .Generic { args, .. } = tree.get(path) else { return assert false }
+    assert tree.span(tree.at(args, 0)) == ast.Span { first: 5, last: 8, skip: 0, take: 1 }
+    assert tree.token(value) == 16
+    let .Try(call) = tree.get(value) else { return assert false }
+    let .MethodCall { receiver, .. } = tree.get(call) else { return assert false }
+    assert tree.token(call) == 15 && tree.method_token(receiver) == 12
+    assert tree.token(tree.at(stmts, 1)) == 19 && tree.span(tree.at(stmts, 1)).first == 18
+}
+
+test "files share one table of names" {
+    let all = names.Names.new()
+    let known = all.len()
+    let first = b"let a = b;"
+    let second = b"let b = c; let a = b;"
+    let one = parse(first, lexer.lex(first), mut all)?
+    assert all.len() == known + 2
+    let two = parse(second, lexer.lex(second), mut all)?
+    assert all.len() == known + 3
+    let .Let { pat: a, .. } = one.tree.get(one.tree.at(one.tree.get(one.tree.root()).stmts, 0)) else { return assert false }
+    let .Let { pat: b, .. } = two.tree.get(two.tree.at(two.tree.get(two.tree.root()).stmts, 1)) else { return assert false }
+    let .Bind { name: x, .. } = one.tree.get(a) else { return assert false }
+    let .Bind { name: y, .. } = two.tree.get(b) else { return assert false }
+    assert x == y && all.text(x).eq(b"a")
+}
+
+test "too many tokens" {
+    // One for each `;`, and the `Eof`.
+    let src: Vec<u8> = Vec.filled(ast.MAX_TOKENS, ';')
+    let tokens = lexer.lex(src)
+    let all = names.Names.new()
+    let got = try parse(src, tokens, mut all)
+    assert got is .Err(ast.TooManyTokens {})
+    // The table is still there.
+    assert all.len() > 0
+}
+
+test "the same trees as rustc" {
+    provide { std.sys.Host } {
+        // A random source on each line, and below it what rustc makes of it, or nothing if it is an error there. See
+        // bench/rustc_ref/README.md.
+        let lines = std.sys.Fs.read_text("parser/rustc_shapes.txt")?.lines()
+        assert lines.len() % 2 == 0 && lines.len() > 2_000
+        for i in 0..lines.len() / 2 {
+            let src = lines[i * 2].replace("\\n", "\n")
+            let want = lines[i * 2 + 1].trim()
+            if want.is_empty() { assert !is_valid(src) && is_sound(src) } else {
+                assert is_valid(src)
+                assert shape(src)? == want
+            }
+        }
+    }
+}

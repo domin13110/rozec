@@ -338,3 +338,8 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
+# Blood
+.blood/
+.blood-db/
+target/
+/bench/corpus/

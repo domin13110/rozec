@@ -1,0 +1,552 @@
+namespace ast
+
+test "sizes stay as they are" {
+    assert std.mem.size_of<Row>() == 8
+    assert std.mem.size_of<Id<Expr>>() == 4
+    assert std.mem.size_of<Pending<Expr>>() == 4
+    assert std.mem.size_of<List<Expr>>() == 16
+    assert std.mem.size_of<Kind>() == 1
+    assert std.mem.size_of<Shape>() == 7
+    assert std.mem.size_of<Mark>() == 16
+    assert std.mem.size_of<Span>() == 16
+    // Two and three `Vec`s, once per file.
+    assert std.mem.size_of<Tree>() == 48
+    assert std.mem.size_of<Builder>() == 80
+    // What `get` gives, which is never stored.
+    assert std.mem.size_of<Path>() == 24
+    assert std.mem.size_of<Type>() == 28
+    assert std.mem.size_of<Pat>() == 28
+    assert std.mem.size_of<Expr>() == 44
+    assert std.mem.size_of<Stmt>() == 36
+    assert std.mem.size_of<Item>() == 76
+}
+
+priv fn name(id: u32) -> names.Name { names.Name { id } }
+
+/// Builds a tree by hand for source that the lexer knows.
+priv struct Source {
+    src: Vec<u8>
+    tokens: lexer.Tokens
+    names: names.Names
+    b: Builder
+}
+
+priv fn source(src: [u8]) -> Source fails { TooManyTokens } {
+    let tokens = lexer.lex(src)
+    assert tokens.errors.is_empty()
+    Source { src: src.to_vec(), names: names.Names.new(), b: Builder.new(tokens.kinds.len())?, tokens }
+}
+
+/// The name that token `i` is.
+priv fn Source.word(mut s: Source, i: u32) -> names.Name { s.names.add(s.src, s.tokens.start(i.to_u64()).to_u64()) }
+
+priv fn Source.path(mut s: Source, i: u32) -> Id<Path> { s.b.name(i, s.word(i)) }
+
+priv fn Source.ty(mut s: Source, i: u32) -> Id<Type> { s.path(i).as_type() }
+
+priv fn Source.expr(mut s: Source, i: u32) -> Id<Expr> { s.path(i).as_expr() }
+
+/// The text that belongs to a node.
+priv fn text<T>(tree: Tree, src: [u8], tokens: lexer.Tokens, id: Id<T>) -> str fails { std.Malformed } {
+    let span = tree.span(id)
+    let from = tokens.start(span.first.to_u64()) + span.skip
+    let to = if span.take > 0 { tokens.start(span.last.to_u64()) + span.take } else { tokens.end(src, span.last.to_u64()) }
+    std.text.from_utf8_slice(src[from.to_u64()..to.to_u64()])?
+}
+
+test "spans are exact, also inside tokens that the grammar splits" {
+    //                 0   1  2 3 4 5    6     7 8    9 10    11 12  13  14 15 16
+    let s = source(b"fn f(a: &&mut Option<Option<List<str>>>, b: <T as A<B>>::C) {}")?
+    // 0 fn, 1 f, 2 (, 3 a, 4 :, 5 &&, 6 mut, 7 Option, 8 <, 9 Option, 10 <, 11 List, 12 <, 13 str, 14 >>, 15 >, 16 ,
+    // 17 b, 18 :, 19 <, 20 T, 21 as, 22 A, 23 <, 24 B, 25 >>, 26 ::, 27 C, 28 ), 29 {, 30 }, 31 Eof
+    let params = s.b.open<Param>()
+    let a = s.b.bind(false, 3, s.word(3))
+    let outer = s.path(7)
+    let outer_args = s.b.open<TypeArg>()
+    let middle = s.path(9)
+    let middle_args = s.b.open<TypeArg>()
+    let list = s.path(11)
+    let list_args = s.b.open<TypeArg>()
+    let item = s.ty(13)
+    s.b.add(list_args, item.as_type_arg())
+    let list = s.b.generic(list, list_args, 14)
+    s.b.add(middle_args, list.as_type().as_type_arg())
+    let middle = s.b.generic(middle, middle_args, 14)
+    s.b.add(outer_args, middle.as_type().as_type_arg())
+    let outer = s.b.generic(outer, outer_args, 15)
+    let inner_ref = s.b.type_ref(5, .Half, true, outer.as_type())
+    let outer_ref = s.b.type_ref(5, .Whole, false, inner_ref)
+    let first = s.b.param(a, 4, outer_ref)
+    s.b.add(params, first)
+
+    let b = s.b.bind(false, 17, s.word(17))
+    let t = s.ty(20)
+    let trait_name = s.path(22)
+    let args = s.b.open<TypeArg>()
+    let trait_arg = s.ty(24)
+    s.b.add(args, trait_arg.as_type_arg())
+    let trait_path = s.b.generic(trait_name, args, 25)
+    let qualified = s.b.qualified(19, .Whole, t, .Some(trait_path), 25)
+    let c = s.b.scoped(qualified, 27, s.word(27))
+    let second = s.b.param(b, 18, c.as_type())
+    s.b.add(params, second)
+    let stmts = s.b.open<Stmt>()
+    let body = s.b.block(29, stmts, 30)
+    let f = s.b.fn_item(Head { first: 0, token: 1, name: s.word(1) }, .None, params, .None, .None, .Block(body))
+    let file = s.b.open<Stmt>()
+    s.b.add(file, f.as_stmt())
+    let Source { src, tokens, b, .. } = move s
+    let tree = b.finish(file, 31)
+
+    assert text(tree, src, tokens, list)? == "List<str>"
+    assert text(tree, src, tokens, middle)? == "Option<List<str>>"
+    assert text(tree, src, tokens, outer)? == "Option<Option<List<str>>>"
+    assert text(tree, src, tokens, inner_ref)? == "&mut Option<Option<List<str>>>"
+    assert text(tree, src, tokens, outer_ref)? == "&&mut Option<Option<List<str>>>"
+    assert text(tree, src, tokens, first)? == "a: &&mut Option<Option<List<str>>>"
+    assert text(tree, src, tokens, trait_path)? == "A<B>"
+    assert text(tree, src, tokens, qualified)? == "<T as A<B>>"
+    assert text(tree, src, tokens, second)? == "b: <T as A<B>>::C"
+    assert text(tree, src, tokens, body)? == "{}"
+    assert text(tree, src, tokens, f)? == "fn f(a: &&mut Option<Option<List<str>>>, b: <T as A<B>>::C) {}"
+    assert tree.token(f) == 1 && tree.token(outer_ref) == 5
+    assert text(tree, src, tokens, tree.root())? == "fn f(a: &&mut Option<Option<List<str>>>, b: <T as A<B>>::C) {}"
+}
+
+test "a small program, as the parser would build it" {
+    // 0 let, 1 mut, 2 score, 3 =, 4 items, 5 ., 6 len, 7 (, 8 ), 9 *, 10 2, 11 +, 12 `n {, 13 a, 14 . 15 1, 16 :, 17 ?, 18 } m`, 19 ;, 20 Eof
+    let s = source(b"let mut score = items.len() * 2 + `n {a.1:?} m`;")?
+    let pat = s.b.bind(true, 2, s.word(2))
+    let items = s.expr(4)
+    let none = s.b.open<Expr>()
+    let len = s.b.method_call(items, s.word(6), none, 8)
+    let two = s.b.int(10)
+    let product = s.b.binary(.Mul, len, 9, two)
+    let holes = s.b.open<Hole>()
+    let a = s.expr(13)
+    let field = s.b.tuple_field(a, 15, 1)
+    let hole = s.b.hole(field, .Debug, 17)
+    s.b.add(holes, hole)
+    let template = s.b.template(12, holes, 18)
+    let sum = s.b.binary(.Add, product, 11, template)
+    let stmt = s.b.let_stmt(0, pat, .None, .Some(sum), .None)
+    let file = s.b.open<Stmt>()
+    s.b.add(file, stmt)
+    let Source { src, tokens, b, names: all, .. } = move s
+    let tree = b.finish(file, 20)
+
+    assert text(tree, src, tokens, stmt)? == "let mut score = items.len() * 2 + `n {a.1:?} m`"
+    assert text(tree, src, tokens, pat)? == "mut score"
+    assert text(tree, src, tokens, product)? == "items.len() * 2"
+    assert text(tree, src, tokens, hole)? == "a.1:?"
+    assert text(tree, src, tokens, template)? == "`n {a.1:?} m`"
+    let .Let { value: .Some(value), ty: .None, otherwise: .None, vis: .Private, .. } = tree.get(stmt) else { assert false
+        return }
+    let .Binary { op: .Add, left, right } = tree.get(value) else { assert false
+        return }
+    let .Binary { op: .Mul, left: call, .. } = tree.get(left) else { assert false
+        return }
+    let .MethodCall { receiver, name, args, type_args } = tree.get(call) else { assert false
+        return }
+    assert all.text(name).eq(b"len") && args.len == 0 && type_args.len == 0
+    assert tree.method_token(receiver) == 6
+    assert text(tree, src, tokens, receiver)? == "items"
+    let .Template(holes) = tree.get(right) else { assert false
+        return }
+    let found = tree.get(tree.at(holes, 0))
+    assert holes.len == 1 && found.format == .Debug && found.value.same(field)
+    assert tree.get(found.value) is .TupleField { index: 1, .. }
+
+    // In source order, and without what is inside the template.
+    let seen: Vec<u32> = []
+    let walk = tree.walk(stmt)
+    while walk.next() is .Some(id) {
+        seen.push(tree.token(id))
+        if id.same(template.node()) { walk.skip_children() }
+    }
+    assert seen == [0, 2, 11, 9, 8, 4, 10, 18]
+}
+
+test "lists of every length, next to other children" {
+    for len in [0u64, 1, 2, 3, 4, 5, 255, 256, 257, 70_000] {
+        let b = Builder.new(0)?
+        let callee = b.name(0, name(7)).as_expr()
+        let args = b.open<Expr>()
+        for i in 0..len { b.add(args, b.int(i.to_u32() + 1)) }
+        assert b.count(args) == len
+        let call = b.call(callee, args, 99)
+        let stmts = b.open<Stmt>()
+        b.add(stmts, call.as_stmt())
+        let tree = b.finish(stmts, 100)
+        let .Call { callee: found, args } = tree.get(call) else { assert false
+            return }
+        assert found.same(callee) && args.len == len
+        let next: u32 = 1
+        for arg in tree.items(args) {
+            assert tree.token(arg) == next && tree.at(args, next - 1).same(arg)
+            next += 1
+        }
+        assert next == len + 1
+        let children: u64 = 0
+        tree.each_child(call) { child => {
+            assert tree.token(child) == children
+            children += 1
+        } }
+        assert children == len + 1
+    }
+}
+
+test "numbers of any size fit, and too many tokens are an error" {
+    let last = (MAX_TOKENS - 1).to_u32()
+    let b = Builder.new(MAX_TOKENS)?
+    assert try { let _ = Builder.new(MAX_TOKENS + 1)?
+        false } catch { TooManyTokens {} => true }
+    // The largest token next to every kind of flag, and the largest name and index.
+    let path = b.name(last, name(std.u32.MAX))
+    let field = b.tuple_field(path.as_expr(), last, std.u32.MAX)
+    let stmts = b.open<Stmt>()
+    let params = b.open<Param>()
+    let ty = b.self_type(last).as_type()
+    let closure = b.closure(last, .Half, true, params, .Some(ty), b.int(last))
+    let ty = b.self_type(last).as_type()
+    let item = b.const_item(Head { first: last, vis: .SelfOnly, token: last, name: name(std.u32.MAX) }, .Some(ty), .None, last)
+    b.add(stmts, field.as_stmt())
+    b.add(stmts, closure.as_stmt())
+    b.add(stmts, item.as_stmt())
+    let tree = b.finish(stmts, last)
+    assert tree.get(path) is .Name(found) && found.id == std.u32.MAX
+    assert tree.token(path) == last
+    assert tree.get(field) is .TupleField { index, .. } && index == std.u32.MAX
+    assert tree.get(closure) is .Closure { is_move: true, result: .Some(_), .. }
+    assert tree.span(closure) == Span { first: last, last, skip: 1, take: 0 }
+    assert tree.get(item) is .Const { vis: .SelfOnly, name: found, ty: .Some(_), value: .None } && found.id == std.u32.MAX
+    assert tree.span(item) == Span { first: last, last, skip: 0, take: 0 }
+}
+
+priv fn built() -> Builder { Builder.new(0) catch { TooManyTokens {} => Builder { tree: Tree { nodes: [], extra: [] }, open: [], innermost: 0 } } }
+
+test "mistakes of a parser trap" {
+    provide { std.os.Libc, std.test.TrapChild } {
+        // Tokens that don't fit: as the main one, and as the first.
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.int(MAX_TOKENS.to_u32())
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.list(MAX_TOKENS.to_u32(), b.open<Expr>(), 0)
+        })
+        // The last child isn't the last node.
+        std.test.expect_trap({ =>
+            let b = built()
+            let left = b.int(0)
+            let right = b.int(1)
+            let _ = b.binary(.Add, right, 2, left)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let items = b.open<Expr>()
+            b.add(items, b.int(0))
+            let _ = b.int(1)
+            let _ = b.list(0, items, 2)
+        })
+        // Adding to, counting and closing an outer list, also when both are empty.
+        std.test.expect_trap({ =>
+            let b = built()
+            let stmts = b.open<Stmt>()
+            let _ = b.open<Expr>()
+            b.add(stmts, b.empty_stmt(0))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let stmts = b.open<Stmt>()
+            let _ = b.open<Expr>()
+            let _ = b.count(stmts)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let stmts = b.open<Stmt>()
+            b.add(stmts, b.empty_stmt(0))
+            b.add(stmts, b.empty_stmt(1))
+            let _ = b.open<Expr>()
+            let _ = b.finish(stmts, 3)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.open<Expr>()
+            let stmts = b.open<Stmt>()
+            let _ = b.finish(stmts, 3)
+        })
+        // A list that is closed already.
+        std.test.expect_trap({ =>
+            let b = built()
+            let items = b.open<Expr>()
+            b.add(items, b.list(0, items, 1))
+        })
+        // Going back to where a list was open that isn't any more.
+        std.test.expect_trap({ =>
+            let b = built()
+            let items = b.open<Expr>()
+            let mark = b.mark()
+            let _ = b.list(0, items, 1)
+            b.rewind(mark)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let items = b.open<Expr>()
+            let mark = b.mark()
+            let _ = b.list(0, items, 1)
+            let _: Id<Expr> = b.error(mark, 0, 1)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let start = b.mark()
+            let _ = b.int(0)
+            let mark = b.mark()
+            b.rewind(start)
+            b.rewind(mark)
+        })
+        // A mark in the middle of a node.
+        std.test.expect_trap({ =>
+            let b = built()
+            let left = b.int(0)
+            let mark = b.mark()
+            let _ = b.binary(.Add, left, 1, b.int(2))
+            let _: Id<Expr> = b.error(mark, 0, 2)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.assign_op(.Less, b.int(0), 1, b.int(2))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.range(.Some(b.int(0)), 1, true, .None)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.visible(0, .Public, b.empty_stmt(1))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let receiver = b.int(0)
+            let _ = b.method_call_generic(receiver, b.name(2, name(0)), b.open<Expr>(), 4)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let block = b.block(2, b.open<Stmt>(), 3)
+            let _ = b.let_stmt(0, b.wild(1), .None, .None, .Some(block))
+        })
+        // Fields where there can't be any.
+        std.test.expect_trap({ =>
+            let b = built()
+            let fields = b.open<Field>()
+            b.add(fields, b.self_type(1).as_type().as_field())
+            let _ = b.struct_item(Head { first: 0, token: 0, name: name(0) }, .None, .None, .Unit, fields, 2)
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.variant_with(0, name(0), .Unit, b.open<Field>(), 1)
+        })
+        // Things that aren't patterns: `a` as a path, `a + 1`, `-a`, `..` and `1..f()`.
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.pat_path(b.name(0, name(0)))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.pat_value(b.binary(.Add, b.int(0), 1, b.int(2)))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.pat_value(b.unary(.Neg, 0, b.name(1, name(0)).as_expr()))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let _ = b.pat_value(b.range(.None, 0, false, .None))
+        })
+        std.test.expect_trap({ =>
+            let b = built()
+            let start = b.int(0)
+            let callee = b.name(2, name(0)).as_expr()
+            let _ = b.pat_value(b.range(.Some(start), 1, false, .Some(b.call(callee, b.open<Expr>(), 4))))
+        })
+        // Past the end of a list.
+        std.test.expect_trap({ =>
+            let b = built()
+            let items = b.open<Expr>()
+            b.add(items, b.int(1))
+            let list = b.list(0, items, 2)
+            let .List(items) = b.get(list) else { return }
+            let _ = b.so_far().at(items, 1)
+        })
+    }
+}
+
+test "a parser can give up in the middle of anything" {
+    // 0 let, 1 x, 2 =, 3 f, 4 (, 5 1, 6 ,, 7 [, 8 2, 9 +, 10 3, 11 ;
+    let s = source(b"let x = f(1, [2 + 3;")?
+    let stmts = s.b.open<Stmt>()
+    let mark = s.b.mark()
+    let pat = s.b.bind(false, 1, s.word(1))
+    let callee = s.expr(3)
+    let args = s.b.open<Expr>()
+    let one = s.b.int(5)
+    s.b.add(args, one)
+    let items = s.b.open<Expr>()
+    let two = s.b.int(8)
+    let sum = s.b.binary(.Add, two, 9, s.b.int(10))
+    s.b.add(items, sum)
+    // What is there already can be read.
+    assert s.b.get(sum) is .Binary { op: .Add, .. }
+    assert s.b.so_far().span(sum) == Span { first: 8, last: 10, skip: 0, take: 0 }
+    let broken: Id<Stmt> = s.b.error(mark, 0, 11)
+    s.b.add(stmts, broken)
+    let nothing: Id<Expr> = s.b.error(s.b.mark(), 12, 12)
+    s.b.add(stmts, nothing.as_stmt())
+    let tree = s.b.finish(stmts, 12)
+    let inside: Vec<u64> = []
+    tree.each_child(broken) { child => inside.push(child.index()) }
+    assert inside == [pat.index(), callee.index(), one.index(), sum.index()]
+    assert tree.get(broken) is .Error && tree.get(nothing) is .Error
+    assert tree.span(broken) == Span { first: 0, last: 11, skip: 0, take: 0 }
+    let count: u64 = 0
+    for _ in tree.walk(tree.root()) { count += 1 }
+    assert count == tree.len()
+}
+
+test "a declaration with a `const` block, as in COMPILER.md" {
+    // 0 impl, 1 DataModel, 2 {, 3 #, 4 [, 5 bridge, 6 (, 7 paste_name, 8 =, 9 "..", 10 ), 11 ], 12 pub, 13 fn, 14 get_service, 15 (, 16 &, 17 self, 18 ,,
+    let s = source(b"impl DataModel { #[bridge(paste_name = \"GetService\")] pub fn get_service(&self, name: str) -> const { return dyn Instance; Players }; }")?
+    // 19 name, 20 :, 21 str, 22 ), 23 ->, 24 const, 25 {, 26 return, 27 dyn, 28 Instance, 29 ;, 30 Players, 31 }, 32 ;, 33 }
+    let ty = s.ty(1)
+    let items = s.b.open<Item>()
+    let attributes = s.b.open<Attribute>()
+    let metas = s.b.open<Meta>()
+    let text_value = s.b.string(9)
+    s.b.add(metas, s.b.meta_value(7, s.word(7), text_value))
+    let bridge = s.b.meta_list(5, s.word(5), metas, 10)
+    s.b.add(attributes, s.b.attribute(3, bridge, 11))
+    let params = s.b.open<Param>()
+    s.b.add(params, s.b.receiver(.Ref, 17))
+    let pat = s.b.bind(false, 19, s.word(19))
+    let str_type = s.ty(21)
+    s.b.add(params, s.b.param(pat, 20, str_type))
+    let body = s.b.open<Stmt>()
+    let instance = s.path(28)
+    let given = s.b.type_dyn(27, instance).as_expr()
+    let early = s.b.return_expr(26, .Some(given))
+    s.b.add(body, s.b.semi(early, 29))
+    let players = s.expr(30)
+    s.b.add(body, players.as_stmt())
+    let block = s.b.block(25, body, 31)
+    let result = s.b.type_const(24, block)
+    let f = s.b.fn_item(Head { first: 12, vis: .Public, token: 14, name: s.word(14) }, .None, params, .Some(result), .None, .None(32))
+    let with = s.b.with_attributes(attributes, f)
+    s.b.add(items, with)
+    let whole = s.b.impl_item(0, .None, .None, ty, .None, items, 33)
+    let file = s.b.open<Stmt>()
+    s.b.add(file, whole.as_stmt())
+    let Source { src, tokens, b, .. } = move s
+    let tree = b.finish(file, 34)
+
+    assert text(tree, src, tokens, f)? == "pub fn get_service(&self, name: str) -> const { return dyn Instance; Players };"
+    assert tree.get(given) is .Type(ty) && tree.get(ty) is .Dyn(path) && path.same(instance)
+    assert text(tree, src, tokens, given)? == "dyn Instance"
+    assert tree.get(block).value is .Some(value) && value.same(players)
+    assert tree.get(with) is .Fn { vis: .Public, body: .None, result: .Some(_), .. }
+    // The item has its attributes wherever its id is from.
+    assert tree.attributes(with).len == 1 && tree.attributes(f).len == 1 && tree.attributes(whole).len == 0
+    let seen: u64 = 0
+    for id in tree.all() { if tree.get(id) is .Item(item) { seen += tree.attributes(item).len.to_u64() } }
+    assert seen == 1
+}
+
+test "`pub let` is one `let`, and `super::super` a path" {
+    let b = Builder.new(20)?
+    let file = b.open<Stmt>()
+    // use super::super::shop; pub let Agent { name, .. } = a; Agent { name, .. } = b; <broken>
+    let path = b.scoped(b.super_path(.Some(b.super_path(.None, 1)), 3), 5, name(0))
+    b.add(file, b.use_item(0, .Private, 0, path.as_use(), 6).as_stmt())
+    let agent = b.name(8, name(1))
+    let fields = b.open<PatField>()
+    b.add(fields, b.short_pat_field(false, 9, name(2)))
+    let pat = b.pat_struct(agent, fields, true, 10)
+    let plain = b.let_stmt(7, pat, .None, .Some(b.int(11)), .None)
+    assert b.get(plain) is .Let { vis: .Private, .. }
+    let visible = b.visible(6, .Public, plain)
+    b.add(file, visible)
+    let agent = b.name(12, name(1))
+    let fields = b.open<FieldInit>()
+    b.add(fields, b.short_field_init(13, name(2)))
+    let target = b.struct_expr(agent, fields, .Skip, 15)
+    b.add(file, b.assign(target, 16, b.int(17)).as_stmt())
+    let tree = b.finish(file, 18)
+    assert tree.get(path) is .Scoped { base, .. } && tree.get(base) is .Super(.Some(first)) && tree.get(first) is .Super(.None)
+    assert tree.get(visible) is .Let { vis: .Public, .. }
+    assert tree.get(target) is .Struct { rest: .Skip, fields, .. } && tree.get(tree.at(fields, 0)).name == name(2)
+    let lets: u64 = 0
+    for id in tree.walk(tree.root()) { if tree.get(id) is .Stmt(stmt) && tree.get(stmt) is .Let { vis: .Public, .. } { lets += 1 } }
+    assert lets == 1
+}
+
+test "a wrong guess leaves nothing behind" {
+    let b = Builder.new(10)?
+    let stmts = b.open<Stmt>()
+    b.add(stmts, b.semi(b.int(0), 1))
+    let mark = b.mark()
+    // `(a, b` read as an expression, with the list still open.
+    let items = b.open<Expr>()
+    b.add(items, b.name(3, name(0)).as_expr())
+    b.add(items, b.list(4, b.open<Expr>(), 5))
+    b.rewind(mark)
+    let pats = b.open<Pat>()
+    b.add(pats, b.bind(false, 3, name(0)))
+    b.add(pats, b.wild(4))
+    let pat = b.pat_tuple(2, pats, 5)
+    b.add(stmts, b.let_stmt(1, pat, .None, .None, .None))
+    let tree = b.finish(stmts, 6)
+    // `0`, `;`, `a`, `_`, the tuple, the `let` and the file.
+    assert tree.len() == 7
+    assert tree.get(tree.root()).stmts.len == 2
+    assert tree.get(pat) is .Tuple(items) && items.len == 2
+}
+
+test "very deep trees" {
+    let depth: u32 = 1_000_000
+    let b = Builder.new(3 * depth.to_u64())?
+    let stmts = b.open<Stmt>()
+    // a + a + a ..
+    let sum = b.int(0)
+    for i in 0..depth { sum = b.binary(.Add, sum, 1, b.int(2)) }
+    b.add(stmts, sum.as_stmt())
+    // [[[..]]]
+    let list = b.int(3)
+    for i in 0..depth {
+        let items = b.open<Expr>()
+        b.add(items, list)
+        list = b.list(4, items, 5)
+    }
+    b.add(stmts, list.as_stmt())
+    // -----1
+    let minus = b.int(7)
+    for i in 0..depth { minus = b.unary(.Neg, 6, minus) }
+    b.add(stmts, minus.as_stmt())
+    // A<A<A<..>>>
+    let bases: Vec<Id<Path>> = []
+    for _ in 0..depth { bases.push(b.name(8, name(0))) }
+    let ty = b.self_type(8)
+    for i in 0..bases.len() {
+        let args = b.open<TypeArg>()
+        b.add(args, ty.as_type().as_type_arg())
+        ty = b.generic(bases[bases.len() - 1 - i], args, 9)
+    }
+    b.add(stmts, ty.as_expr().as_stmt())
+    let tree = b.finish(stmts, 9)
+    assert tree.span(sum) == Span { first: 0, last: 2, skip: 0, take: 0 }
+    assert tree.span(minus) == Span { first: 6, last: 7, skip: 0, take: 0 }
+    assert tree.span(list) == Span { first: 4, last: 5, skip: 0, take: 0 }
+    assert tree.span(ty) == Span { first: 8, last: 9, skip: 0, take: depth }
+    let count: u64 = 0
+    for _ in tree.walk(tree.root()) { count += 1 }
+    assert count == tree.len()
+}

@@ -1,0 +1,218 @@
+/// Statements and blocks.
+namespace parser
+
+/// Parses one statement, and always takes at least one token. `scope` is `Block` or `File`.
+priv fn stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, scope: Stop, depth: u32) {
+    let first = p.at
+    p.stmt = first
+    let id = match p.kind {
+        .Let => let_stmt(mut p, first, .Private, depth)
+        .Semi => p.b.empty_stmt(bump(mut p))
+        .Pub => visible_stmt(mut p, scope, depth)
+        .Pound | .DocOuter => attributed_stmt(mut p, stmts, depth)
+        .DocInner => {
+            let is_start = first == 0 || p.kinds[first.to_u64() - 1] is .OpenBrace
+            while p.kind == .DocInner { advance(mut p) }
+            if !is_start { report(mut p, first, last(p), .InnerDocPlace) }
+            p.b.inner_doc(first, last(p))
+        }
+        .CloseParen | .CloseBracket | .CloseBrace => stray_bracket(mut p)
+        _ => if starts_item_here(p) { item(mut p, first, .Private, .Free, depth).as_stmt() } else { expr_stmt(mut p, scope, depth) }
+    }
+    p.b.add(stmts, id)
+    if p.placeholder is .Some(_) { report_placeholder(mut p) }
+    if p.lost { next_stmt(mut p, stmts, id, scope) }
+}
+
+/// Whether the next token starts an item without `pub`. Some keywords can also start an expression.
+priv fn starts_item_here(p: Parser) -> bool {
+    match p.kind {
+        .Struct | .Enum | .Trait | .Impl | .Use | .Type | .Mod | .Static | .Extern => true
+        .Fn => !(p.has_type_values && peek(p) == .OpenParen)
+        .Const => peek(p) != .OpenBrace
+        .Async => peek(p) is .Fn | .Unsafe | .Extern
+        .Unsafe => peek(p) != .OpenBrace
+        _ => false
+    }
+}
+
+/// An expression, with a `;` or as the value of the block.
+priv fn expr_stmt(mut p: Parser, scope: Stop, depth: u32) -> ast.Id<ast.Stmt> {
+    let first = p.at
+    let mark = p.b.mark()
+    let (value, is_complete) = line_expr(mut p, depth)
+    if p.placeholder is .Some(_) { report_placeholder(mut p) }
+    if p.kind == .Semi {
+        let semi = bump(mut p)
+        return p.b.semi(value, semi)
+    }
+    if !p.lost {
+        if is_complete || p.kind is .CloseBrace | .Eof || is_braced_macro(p, value) || missing_semi(mut p, .ExpectedSemi) { return value.as_stmt() }
+    }
+    // The whole line is the mistake.
+    let _ = skip(mut p, scope)
+    take_one(mut p, first)
+    let id: ast.Id<ast.Stmt> = p.b.error(mark, first, last(p))
+    if p.kind == .Semi { advance(mut p) }
+    id
+}
+
+/// Makes sure that a statement takes at least its `first` token.
+priv fn take_one(mut p: Parser, first: u32) {
+    if p.at > first { return }
+    p.at += 1
+    if !p.lost { p.kind = kind_at(p, p.at) }
+}
+
+/// `name! {}` needs no `;`. It is an error already.
+priv fn is_braced_macro(p: Parser, value: ast.Id<ast.Expr>) -> bool { kind_at(p, last(p)) == .CloseBrace && p.b.get(value) is .Error }
+
+/// There is no `;`. Gives whether only that is missing.
+@cold
+priv fn missing_semi(mut p: Parser, code: Error.Code) -> bool {
+    if p.lost { return false }
+    if p.kind is .CloseBrace | .Eof || (is_first_on_line(p, p.at) && !(p.kind is .CloseParen | .CloseBracket)) {
+        report_new(mut p, p.at, p.at, .ExpectedSemi)
+        return true
+    }
+    give_up(mut p, code)
+    false
+}
+
+/// Goes on after a mistake in `id`, with an `Error` for what comes after that and is left out.
+@cold
+priv fn next_stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, id: ast.Id<ast.Stmt>, scope: Stop) {
+    let _ = skip(mut p, scope)
+    take_one(mut p, p.stmt)
+    let from = p.b.so_far().span(id).last + 1
+    if p.at > from { p.b.add(stmts, p.b.error(p.b.mark(), from, p.at - 1)) }
+    if p.kind == .Semi { advance(mut p) }
+}
+
+@cold
+priv fn stray_bracket(mut p: Parser) -> ast.Id<ast.Stmt> {
+    if p.kind == .CloseBrace && p.missing_braces > 0 { p.missing_braces -= 1 } else {
+        if p.kind == .CloseBrace { p.is_unbalanced = true }
+        report_new(mut p, p.at, p.at, .UnexpectedClose)
+    }
+    let token = bump(mut p)
+    p.b.error(p.b.mark(), token, token)
+}
+
+/// A `_` that no assignment has taken.
+@cold
+priv fn report_placeholder(mut p: Parser) {
+    if p.placeholder is .Some(token) { report(mut p, token, token, .PlaceholderPlace) }
+    p.placeholder = .None
+}
+
+/// A `pub` in front of an item, or of a `let` outside of functions.
+priv fn visible_stmt(mut p: Parser, scope: Stop, depth: u32) -> ast.Id<ast.Stmt> {
+    let first = p.at
+    let vis = visibility(mut p)
+    if p.kind != .Let { return item(mut p, first, vis, .Free, depth).as_stmt() }
+    if scope == .Block { report(mut p, first, first, .PubPlace) }
+    let_stmt(mut p, first, vis, depth)
+}
+
+priv fn attributed_stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, depth: u32) -> ast.Id<ast.Stmt> {
+    let mark = p.b.mark()
+    let first = p.at
+    let list = p.b.open<ast.Attribute>()
+    let attributes = attributes(mut p, list)
+    let is_item = p.kind is .Pub | .Impl | .Fn || starts_item_here(p)
+    if p.lost || !is_item {
+        if !p.lost { wrong_attributes(mut p, attributes) }
+        return p.b.error(mark, first, last(p))
+    }
+    let start = p.at
+    let vis = visibility(mut p)
+    if p.kind == .Let {
+        wrong_attributes(mut p, attributes)
+        p.b.add(stmts, p.b.error(mark, first, start - 1))
+        return let_stmt(mut p, start, vis, depth)
+    }
+    check_attributes(mut p, attributes)
+    let id = if p.kind == .Mod && attributes.is_test { mod_item(mut p, start, true) } else { item(mut p, start, vis, .Free, depth) }
+    p.b.with_attributes(list, id).as_stmt()
+}
+
+/// `let pat: ty = value else { .. };` from the `let` on. `first` is that or the `pub`.
+priv fn let_stmt(mut p: Parser, first: u32, vis: ast.Vis, depth: u32) -> ast.Id<ast.Stmt> {
+    let token = bump(mut p)
+    let pat = single_pat(mut p, depth + 1)
+    if vis != .Private { check_not_mut(mut p, token) }
+    let ty: Option<ast.Id<ast.Type>> = .None
+    let value: Option<ast.Id<ast.Expr>> = .None
+    let otherwise: Option<ast.Id<ast.Block>> = .None
+    if eat(mut p, .Colon) { ty = .Some(type_(mut p, depth + 1)) }
+    if p.kind == .Eq {
+        advance(mut p)
+        let first_of_value = p.at
+        let id = expr(mut p, ANY, depth + 1)
+        value = .Some(id)
+        if p.kind == .Else {
+            check_else_value(mut p, first_of_value, id)
+            advance(mut p)
+            otherwise = .Some(body(mut p, depth + 1))
+        }
+    } else if p.lost && skip(mut p, .Close(.Eq)) {
+        // The pattern or type is broken, and the value may still be fine.
+        advance(mut p)
+        value = .Some(expr(mut p, ANY, depth + 1))
+    }
+    let id = p.b.let_stmt(token, pat, ty, value, otherwise)
+    if vis != .Private { id = p.b.visible(first, vis, id) }
+    if p.kind == .Semi { advance(mut p) } else { let _ = missing_semi(mut p, if value is .None { .ExpectedEq } else { .ExpectedSemi }) }
+    id
+}
+
+/// A `pub` value can't be `mut`. `token` is the `let`, and the pattern has just been parsed.
+@cold
+priv fn check_not_mut(mut p: Parser, token: u32) {
+    for i in token + 1..p.at {
+        if kind_at(p, i) == .Mut {
+            report(mut p, i, i, .PubMut)
+            return
+        }
+    }
+}
+
+@cold
+priv fn check_else_value(mut p: Parser, first: u32, value: ast.Id<ast.Expr>) {
+    let is_bool = p.b.get(value) is .Binary { op: .And | .Or, .. }
+    if is_bool || kind_at(p, last(p)) == .CloseBrace { report(mut p, first, last(p), .LetElseValue) }
+}
+
+/// `{ .. }`
+priv fn block(mut p: Parser, depth: u32) -> ast.Id<ast.Block> {
+    let _ = enter(mut p, depth)
+    if p.kind != .OpenBrace {
+        give_up(mut p, .ExpectedBlock)
+        return empty_block(mut p)
+    }
+    block_from(mut p, bump(mut p), depth)
+}
+
+/// The rest of a block whose `{` is taken already.
+priv fn block_from(mut p: Parser, open: u32, depth: u32) -> ast.Id<ast.Block> {
+    let stmts = p.b.open<ast.Stmt>()
+    while more(p, .CloseBrace) { stmt(mut p, stmts, .Block, depth) }
+    let end = close(mut p, open, .CloseBrace)
+    p.b.block(open, stmts, end)
+}
+
+/// The block of an `if`, loop or function. Finds it after a mistake in front of it.
+priv fn body(mut p: Parser, depth: u32) -> ast.Id<ast.Block> {
+    // Looking for a `{` would go on at a level that is too deep.
+    if !enter(mut p, depth) { return empty_block(mut p) }
+    match open_brace(mut p) {
+        .Some(open) => block_from(mut p, open, depth)
+        .None => empty_block(mut p)
+    }
+}
+
+priv fn empty_block(mut p: Parser) -> ast.Id<ast.Block> {
+    let stmts = p.b.open<ast.Stmt>()
+    p.b.block(gap(p), stmts, gap(p))
+}

@@ -1,0 +1,61 @@
+namespace lexer
+
+/// A lexical error. The bytes `start..end` are the part to underline.
+@derive(Copy, Eq)
+pub struct Error {
+    pub start: u32
+    pub end: u32
+    pub code: Error.Code
+}
+
+/// The text shown for each code is the reporter's job. Words that Rozette rejects (`async`,
+/// `yield`, `as`) are keywords with a kind of their own, which the parser reports in context.
+@derive(Copy, Eq)
+pub enum Error.Code {
+    /// The source doesn't fit in `u32` offsets. Nothing is lexed.
+    TooLong
+    InvalidUtf8
+    /// Names are ASCII only, like in Luau.
+    NonAscii
+    /// A control character or `\`.
+    UnknownByte
+    /// `# text`. Comments start with `//`, attributes with `#[`.
+    HashComment
+    /// `-- text`, a Luau comment.
+    LuauComment
+
+    /// `1_u8`, `10f32`, `7px`.
+    NumberSuffix
+    /// `0x`, `0b_`.
+    NoDigits
+    /// `0b102`, `0o8`.
+    BadDigit
+    /// `1e`, `1e+`.
+    NoExponent
+    /// `0x1.5`
+    BasedFloat
+
+    /// `'a'`. There is no `char`, only `"a"`.
+    Char
+    /// `'1a`. Labels are names.
+    BadLabel
+    /// `b"..."`, `c"..."`, `f"..."`.
+    StrPrefix
+    /// `r#self` and the others that can't be raw.
+    RawKeyword
+    UnknownEscape
+    /// `\x` without two hex digits, or above `\x7F`.
+    BadHexEscape
+    /// Not `\u{1F600}`: no braces, over 6 digits, or not a character.
+    BadUnicodeEscape
+    /// `\{` or `\}`. Text braces in a template are doubled: `{{`.
+    EscapedBrace
+    /// A single `}` in the text of a template.
+    LoneBrace
+
+    UnclosedChar
+    UnclosedStr
+    UnclosedRawStr
+    UnclosedTemplate
+    UnclosedComment
+}

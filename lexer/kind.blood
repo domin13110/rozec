@@ -1,0 +1,307 @@
+/// Token kinds, and the one table that gives every fixed token its spelling.
+namespace lexer
+
+/// What a token is. Its text, number base or string style is read from the source when needed.
+@derive(Copy, Eq)
+pub enum Kind {
+    // Keywords.
+    As
+    Async
+    Await
+    Break
+    Const
+    Continue
+    Crate
+    Dyn
+    Else
+    Enum
+    Extern
+    False
+    Fn
+    For
+    If
+    Impl
+    In
+    Let
+    Loop
+    Match
+    Mod
+    Move
+    Mut
+    Pub
+    Ref
+    Return
+    SelfValue
+    SelfType
+    Static
+    Struct
+    Super
+    Trait
+    True
+    Type
+    Unsafe
+    Use
+    Where
+    While
+    /// `_`
+    Underscore
+    /// A word that Rust reserves and neither language uses, such as `yield`.
+    Reserved
+
+    // Punctuation.
+    Semi
+    Comma
+    Dot
+    DotDot
+    DotDotDot
+    DotDotEq
+    Colon
+    ColonColon
+    OpenParen
+    CloseParen
+    OpenBrace
+    CloseBrace
+    OpenBracket
+    CloseBracket
+    At
+    Pound
+    Question
+    Dollar
+    Tilde
+    /// `~=`, which is how Luau writes `!=`.
+    TildeEq
+    Eq
+    EqEq
+    FatArrow
+    Bang
+    Ne
+    Lt
+    Le
+    Shl
+    ShlEq
+    Gt
+    Ge
+    Shr
+    ShrEq
+    Minus
+    MinusEq
+    Arrow
+    And
+    AndAnd
+    AndEq
+    Or
+    OrOr
+    OrEq
+    Plus
+    PlusEq
+    Star
+    StarEq
+    Slash
+    SlashEq
+    Caret
+    CaretEq
+    Percent
+    PercentEq
+
+    // Tokens with text of their own.
+    /// A name, also as `r#name`.
+    Ident
+    Int
+    Float
+    /// `"..."`, `r"..."` or `r#"..."#`.
+    Str
+    /// `'a'`, which Rozette rejects.
+    Char
+    /// `'search`, a loop label or a lifetime.
+    Label
+    /// A whole `` `text` `` without holes.
+    Template
+    /// `` `text{ `` up to and including the first `{`.
+    TemplateHead
+    /// `}text{` between two holes.
+    TemplateMiddle
+    /// `` }text` `` after the last hole.
+    TemplateTail
+    /// `/// text` or `/** text */`.
+    DocOuter
+    /// `//! text` or `/*! text */`.
+    DocInner
+
+    /// Bytes that can't start a token. Already reported, so the parser stays quiet about them.
+    Unknown
+    /// Always the last token.
+    Eof
+}
+
+/// Splits a token that the grammar sometimes reads as two: `>>` closing two lists of type
+/// arguments, `&&x` as two references, `||` as an empty list of closure parameters, `>=` in
+/// `let a: T<U>= b`. The first half is the first byte on its own. This gives the kind of the
+/// rest, which starts one byte later. `.None` means the token can't be split.
+pub fn Kind.after_first_byte(kind: Kind) -> Option<Kind> {
+    match kind {
+        .AndAnd => .Some(.And)
+        .OrOr => .Some(.Or)
+        .Shl => .Some(.Lt)
+        .Shr => .Some(.Gt)
+        .Ge => .Some(.Eq)
+        .ShrEq => .Some(.Ge)
+        _ => .None
+    }
+}
+
+priv struct Fixed {
+    text: str
+    kind: Kind
+}
+
+/// Every token whose text never changes.
+priv const FIXED: [Fixed; 105] = [
+    Fixed { text: "as", kind: .As },
+    Fixed { text: "async", kind: .Async },
+    Fixed { text: "await", kind: .Await },
+    Fixed { text: "break", kind: .Break },
+    Fixed { text: "const", kind: .Const },
+    Fixed { text: "continue", kind: .Continue },
+    Fixed { text: "crate", kind: .Crate },
+    Fixed { text: "dyn", kind: .Dyn },
+    Fixed { text: "else", kind: .Else },
+    Fixed { text: "enum", kind: .Enum },
+    Fixed { text: "extern", kind: .Extern },
+    Fixed { text: "false", kind: .False },
+    Fixed { text: "fn", kind: .Fn },
+    Fixed { text: "for", kind: .For },
+    Fixed { text: "if", kind: .If },
+    Fixed { text: "impl", kind: .Impl },
+    Fixed { text: "in", kind: .In },
+    Fixed { text: "let", kind: .Let },
+    Fixed { text: "loop", kind: .Loop },
+    Fixed { text: "match", kind: .Match },
+    Fixed { text: "mod", kind: .Mod },
+    Fixed { text: "move", kind: .Move },
+    Fixed { text: "mut", kind: .Mut },
+    Fixed { text: "pub", kind: .Pub },
+    Fixed { text: "ref", kind: .Ref },
+    Fixed { text: "return", kind: .Return },
+    Fixed { text: "self", kind: .SelfValue },
+    Fixed { text: "Self", kind: .SelfType },
+    Fixed { text: "static", kind: .Static },
+    Fixed { text: "struct", kind: .Struct },
+    Fixed { text: "super", kind: .Super },
+    Fixed { text: "trait", kind: .Trait },
+    Fixed { text: "true", kind: .True },
+    Fixed { text: "type", kind: .Type },
+    Fixed { text: "unsafe", kind: .Unsafe },
+    Fixed { text: "use", kind: .Use },
+    Fixed { text: "where", kind: .Where },
+    Fixed { text: "while", kind: .While },
+    Fixed { text: "_", kind: .Underscore },
+    Fixed { text: "abstract", kind: .Reserved },
+    Fixed { text: "become", kind: .Reserved },
+    Fixed { text: "box", kind: .Reserved },
+    Fixed { text: "do", kind: .Reserved },
+    Fixed { text: "final", kind: .Reserved },
+    Fixed { text: "gen", kind: .Reserved },
+    Fixed { text: "macro", kind: .Reserved },
+    Fixed { text: "override", kind: .Reserved },
+    Fixed { text: "priv", kind: .Reserved },
+    Fixed { text: "try", kind: .Reserved },
+    Fixed { text: "typeof", kind: .Reserved },
+    Fixed { text: "unsized", kind: .Reserved },
+    Fixed { text: "virtual", kind: .Reserved },
+    Fixed { text: "yield", kind: .Reserved },
+    Fixed { text: ";", kind: .Semi },
+    Fixed { text: ",", kind: .Comma },
+    Fixed { text: ".", kind: .Dot },
+    Fixed { text: "..", kind: .DotDot },
+    Fixed { text: "...", kind: .DotDotDot },
+    Fixed { text: "..=", kind: .DotDotEq },
+    Fixed { text: ":", kind: .Colon },
+    Fixed { text: "::", kind: .ColonColon },
+    Fixed { text: "(", kind: .OpenParen },
+    Fixed { text: ")", kind: .CloseParen },
+    Fixed { text: "{", kind: .OpenBrace },
+    Fixed { text: "}", kind: .CloseBrace },
+    Fixed { text: "[", kind: .OpenBracket },
+    Fixed { text: "]", kind: .CloseBracket },
+    Fixed { text: "@", kind: .At },
+    Fixed { text: "#", kind: .Pound },
+    Fixed { text: "?", kind: .Question },
+    Fixed { text: "$", kind: .Dollar },
+    Fixed { text: "~", kind: .Tilde },
+    Fixed { text: "~=", kind: .TildeEq },
+    Fixed { text: "=", kind: .Eq },
+    Fixed { text: "==", kind: .EqEq },
+    Fixed { text: "=>", kind: .FatArrow },
+    Fixed { text: "!", kind: .Bang },
+    Fixed { text: "!=", kind: .Ne },
+    Fixed { text: "<", kind: .Lt },
+    Fixed { text: "<=", kind: .Le },
+    Fixed { text: "<<", kind: .Shl },
+    Fixed { text: "<<=", kind: .ShlEq },
+    Fixed { text: ">", kind: .Gt },
+    Fixed { text: ">=", kind: .Ge },
+    Fixed { text: ">>", kind: .Shr },
+    Fixed { text: ">>=", kind: .ShrEq },
+    Fixed { text: "-", kind: .Minus },
+    Fixed { text: "-=", kind: .MinusEq },
+    Fixed { text: "->", kind: .Arrow },
+    Fixed { text: "&", kind: .And },
+    Fixed { text: "&&", kind: .AndAnd },
+    Fixed { text: "&=", kind: .AndEq },
+    Fixed { text: "|", kind: .Or },
+    Fixed { text: "||", kind: .OrOr },
+    Fixed { text: "|=", kind: .OrEq },
+    Fixed { text: "+", kind: .Plus },
+    Fixed { text: "+=", kind: .PlusEq },
+    Fixed { text: "*", kind: .Star },
+    Fixed { text: "*=", kind: .StarEq },
+    Fixed { text: "/", kind: .Slash },
+    Fixed { text: "/=", kind: .SlashEq },
+    Fixed { text: "^", kind: .Caret },
+    Fixed { text: "^=", kind: .CaretEq },
+    Fixed { text: "%", kind: .Percent },
+    Fixed { text: "%=", kind: .PercentEq },
+]
+
+priv const SLOT_BITS: u64 = 9
+priv const SLOTS: u64 = 512
+/// Found by trying random ones. A collision fails the build.
+priv const MULTIPLIER: u64 = 0x3bb7_2ff6_61d7_5d5b
+
+/// Maps the first 8 bytes of a token to its kind: a perfect hash over `FIXED`, whose texts all fit
+/// in 8 bytes. The lengths are `SLOTS` and twice that, which Blood doesn't take as constants here.
+priv struct Table {
+    /// Empty slots hold no bytes, and no token is empty.
+    texts: [u64; 512]
+    /// The second half is all `Ident`, for the words that aren't in `texts`. With one half and an `if`, lexing `varied.roze`
+    /// takes 37% longer. `common.roze` doesn't show that, as it repeats itself.
+    kinds: [Kind; 1024]
+}
+
+priv fn build_table() -> Table {
+    let table = Table { texts: [0; 512], kinds: [Kind.Ident; 1024] }
+    for fixed in FIXED {
+        let word: u64 = 0
+        for i in 0..fixed.text.len() {
+            word |= fixed.text.byte(i).to_u64() << (8 * i)
+        }
+        let slot = slot_of(word)
+        assert table.texts[slot] == 0
+        table.texts[slot] = word
+        table.kinds[slot] = fixed.kind
+    }
+    table
+}
+
+priv const TABLE: Table = build_table()
+
+@inline(always)
+priv fn slot_of(word: u64) -> u64 { word.wrapping_mul(MULTIPLIER) >> (64 - SLOT_BITS) }
+
+/// The kind of the token with the text `word`, or `Ident` when it isn't a fixed token. Has no branch,
+/// as names and the rest take turns in a way that no branch predictor can guess.
+@inline(always)
+priv fn fixed_kind(word: u64) -> Kind {
+    let slot = slot_of(word)
+    TABLE.kinds[slot + (if TABLE.texts[slot] == word { 0 } else { SLOTS })]
+}

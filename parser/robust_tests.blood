@@ -1,0 +1,368 @@
+/// Whatever the source is, parsing ends, doesn't trap, takes linear time and gives a tree of all of it.
+namespace parser
+
+priv const EXAMPLES: str = "research/langauge_examples"
+
+/// Everything about a source that the checks need.
+priv struct Source {
+    src: Vec<u8>
+    tokens: lexer.Tokens
+    names: names.Names
+    parsed: Parsed
+}
+
+priv fn read(src: [u8]) -> Source fails { ast.TooManyTokens } {
+    let all = names.Names.new()
+    let tokens = lexer.lex(src)
+    let parsed = parse(src, tokens, mut all)?
+    Source { src: src.to_vec(), tokens, names: all, parsed }
+}
+
+/// Parses `src`, and checks what has to hold for any source.
+priv fn is_sound(src: [u8]) -> bool {
+    let .Ok(s) = try read(src) else { return false }
+    sound(s)
+}
+
+priv fn sound(s: Source) -> bool {
+    let tree: view ast.Tree = s.parsed.tree
+    let eof = s.tokens.kinds.len().to_u32() - 1
+    if tree.token(tree.root()) != eof { return false }
+    // Every node has a parent.
+    let nodes: u64 = 0
+    for _ in tree.walk(tree.root()) { nodes += 1 }
+    if nodes != tree.len() { return false }
+
+    // Errors are in order and inside the source, and no two are at the same place for the same reason.
+    let before: Option<Error> = .None
+    for error in s.parsed.errors {
+        if error.first > error.last || error.last > eof { return false }
+        if before is .Some(other) { if other.first > error.first || other == error { return false } }
+        before = .Some(error)
+    }
+
+    // Every token is in a statement or an error, except for the `;` of a `let`, and what a trait can have around it.
+    let next: u32 = 0
+    for id in tree.items(tree.get(tree.root()).stmts) {
+        let span = tree.span(id)
+        if span.first < next || span.last < span.first { return false }
+        if !is_left_out(s, next, span.first) { return false }
+        next = span.last + 1
+    }
+    if !is_left_out(s, next, eof) { return false }
+
+    // Nodes are inside their parents, and one after the other.
+    let is_valid = s.parsed.errors.is_empty() && s.tokens.errors.is_empty()
+    for id in tree.all() {
+        // Something broken is never kept quiet.
+        if tree.get(id) is .Error && s.parsed.errors.is_empty() && s.tokens.errors.is_empty() { return false }
+        let around = tree.span(id)
+        let last: Option<u32> = .None
+        let ok = true
+        tree.each_child(id) { child =>
+            let span = tree.span(child)
+            if span.first < around.first || span.last > around.last || span.last < span.first { ok = false }
+            // What is missing has the token before it.
+            if last is .Some(end) { if span.first < end || (is_valid && span.first == end) { ok = false } }
+            last = .Some(span.last)
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+/// Whether none of the tokens `from..to` need to be in a node.
+priv fn is_left_out(s: Source, from: u32, to: u32) -> bool {
+    for i in from..to {
+        let is_wrong = s.parsed.errors.any { error => error.first <= i && i <= error.last }
+        if !is_wrong && !(s.tokens.kinds[i.to_u64()] is .Semi | .CloseParen | .Plus) { return false }
+    }
+    true
+}
+
+priv fn is_valid(src: [u8]) -> bool {
+    let .Ok(s) = try read(src) else { return false }
+    s.tokens.errors.is_empty() && s.parsed.errors.is_empty() && sound(s)
+}
+
+/// The code of an example, without the Luau at the end.
+priv fn code_of(text: str) -> str { text[0..text.find("\n/*") ?? text.len()] }
+
+priv fn examples() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let sources: Vec<str> = []
+    for file in std.sys.Fs.list(EXAMPLES)? { sources.push(std.sys.Fs.read_text(std.path.join(EXAMPLES, file.name))?) }
+    assert sources.len() == 21
+    sources
+}
+
+test "the examples have no errors" {
+    provide { std.sys.Host } {
+        for text in examples()? {
+            assert is_valid(text)
+            let with_returns: str = text.replace("\n", "\r\n")
+            assert is_valid(with_returns)
+        }
+    }
+}
+
+/// Where each token of a source starts and ends.
+priv fn places(src: [u8]) -> Vec<(u64, u64)> {
+    let tokens = lexer.lex(src)
+    let all: Vec<(u64, u64)> = []
+    for i in 0..tokens.kinds.len() - 1 { all.push((tokens.start(i).to_u64(), tokens.end(src, i).to_u64())) }
+    all
+}
+
+test "every beginning of every example" {
+    provide { std.sys.Host } {
+        for text in examples()? {
+            let code = std.bytes.of_str(code_of(text))
+            let next: u64 = 0
+            let tokens = places(code)
+            for cut in 0..code.len() {
+                // Checking all of them takes too long, so most are only parsed. The rest end with a whole token.
+                let is_end = next < tokens.len() && cut == tokens[next].1
+                if is_end { next += 1 }
+                if is_end && next % 5 == 0 { assert is_sound(code[0..cut]) } else { let _ = read(code[0..cut])? }
+            }
+        }
+    }
+}
+
+test "examples with tokens left out, doubled or swapped" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    provide { std.sys.Host } {
+        for text in examples()? {
+            let src = std.bytes.of_str(code_of(text))
+            let tokens = places(src)
+            for _ in 0..30 {
+                let broken: Vec<u8> = []
+                let from: u64 = 0
+                // One mistake, and sometimes many.
+                let count = if random.below(4) == 0 { 2 + random.below(20) } else { 1 }
+                let at = random.below(tokens.len())
+                for _ in 0..count {
+                    if at + 1 >= tokens.len() { break }
+                    let (start, end) = tokens[at]
+                    let (next, next_end) = tokens[at + 1]
+                    broken.push_bytes(src[from..start])
+                    match random.below(4) {
+                        0 => from = end
+                        1 => {
+                            broken.push_bytes(src[start..end])
+                            broken.push(' ')
+                            from = start
+                        }
+                        2 => {
+                            broken.push_bytes(src[next..next_end])
+                            broken.push(' ')
+                            broken.push_bytes(src[start..end])
+                            broken.push(' ')
+                            from = next_end
+                        }
+                        _ => {
+                            let (other, other_end) = tokens[random.below(tokens.len())]
+                            broken.push_bytes(src[other..other_end])
+                            broken.push(' ')
+                            from = end
+                        }
+                    }
+                    at += 2 + random.below(1 + tokens.len() / count)
+                }
+                broken.push_bytes(src[from..])
+                assert is_sound(broken)
+            }
+        }
+    }
+}
+
+priv const PIECES: [str; 103] = ["a", "b", "Agent", "number", "1", "2.5", "\"s\"", "(", ")", "[", "]", "{", "}", ",", ";", ":", "::", ".", "..", "..=", "=", "==", "!=", "~=",
+    "<", ">", ">>", ">=", ">>=", "<<", "&&", "&", "||", "|", "-", "+", "*", "!", "?", "->", "=>", "@", "+=", "'a", "`t`", "`{", "}`", "}-{", "#[", "#![", "///\n", "//!\n", "\n",
+    "if", "else", "match", "let", "for", "in", "loop", "while", "fn", "struct", "enum", "trait", "impl", "dyn", "const", "static", "type", "use", "as", "mod", "pub", "mut",
+    "ref", "return", "break", "continue", "move", "async", "await", "unsafe", "extern", "where", "self", "Self", "super", "crate", "_", "true", "yield", "i32", "Vec", "Fn",
+    "derive", "Copy", "0", "$", "'c'", "println", "std", "thread"]
+
+test "random tokens" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    for _ in 0..3_000 {
+        let src: Vec<u8> = []
+        if random.below(8) == 0 { src.push_str("    ") }
+        for _ in 0..random.below(40) {
+            src.push_str(PIECES[random.below(PIECES.len())])
+            if random.below(8) != 0 { src.push(' ') }
+        }
+        assert is_sound(src)
+    }
+}
+
+test "random bytes" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    for _ in 0..500 {
+        let src: Vec<u8> = []
+        for _ in 0..random.below(200) { src.push(random.below(256).to_u8()) }
+        assert is_sound(src)
+    }
+}
+
+/// Every way that something can be inside itself: what is around all of it, what comes before it each time, in the middle,
+/// and after it each time.
+priv const NESTED: [(str, str, str, str); 158] = [
+    // Values and statements
+    ("_", "(", "a", ")"), ("_", "[", "a", "]"), ("_", "{", "a", "}"), ("_", "{", "a", "; }"), ("_", "- ", "a", ""), ("_", "!", "a", ""), ("_", "&", "a", ""), ("_", "&&", "a", ""), ("_", "&mut ", "a", ""), ("_", "*", "a", ""),
+    ("_", "f(", "a", ")"), ("_", "a.b(", "a", ")"), ("_", "a[", "1", "]"), ("_", "a::<[b]>(", "b", ")"), ("_", "A { a: ", "1", " }"), ("_", "A { ..", "a", " }"), ("_", "`{", "a", "}`"), ("_", "`{", "a", ":?}`"),
+    ("_", "(a, ", "b", ")"), ("_", "[a, ", "b", "]"), ("_", "[", "b", "; 2]"), ("_", "[2; ", "b", "]"), ("_", "f(a, ", "b", ")"), ("_", "`{a}{", "a", "}`"),
+    ("_", "|| ", "a", ""), ("_", "|a| {", "a", "}"), ("_", "|| -> a {", "a", "}"), ("_", "move || ", "a", ""), ("_", "return ", "a", ""), ("_", "break ", "a", ""), ("_", "'a: { break 'a ", "a", "}"),
+    ("_", "if ", "a", " {}"), ("_", "if a {", "a", "}"), ("_", "if a {} else {", "a", "}"), ("_", "if a {} else ", "{}", ""), ("_", "while ", "a", " {}"), ("_", "while a {", "a", "}"), ("_", "loop {", "a", "}"),
+    ("_", "if let b = ", "a", " {}"), ("_", "for a in b {", "a", "}"), ("_", "for a in ", "b", " {}"), ("_", "match a { b => ", "c", "}"), ("_", "match ", "a", " {}"), ("_", "match a { b if ", "c", " => d }"),
+    ("_", "match a { _ => { ", "b", "; } }"), ("_", "a = ", "b", ""), ("_", "a += ", "b", ""), ("_", "a + (", "b", ")"), ("_", "a < (", "b", ")"), ("_", "let a = {", "b", "};"), ("_", "let a = b else {", "b", "};"),
+    ("_", "unsafe {", "a", "}"), ("_", "async {", "a", "}"), ("_", "await ", "a", ""), ("_", "println!(", "a", ")"), ("_", "pub let a = { ", "b", " };"),
+    // Chains, which are deep on the left
+    ("_", "", "a", " + a"), ("_", "", "a", " && a"), ("_", "", "a", ".b"), ("_", "", "a", ".b()"), ("_", "", "a", ".b::<c>()"), ("_", "", "a", ".1"), ("_", "", "a", "()"), ("_", "", "a", "[1]"), ("_", "", "a", "?"),
+    ("_", "", "a", "::b"), ("_", "", "a", " as b"), ("_", "", "a", ".await"),
+    // Patterns
+    ("let _ = a;", "(", "a", ")"), ("let _ = a;", "(a, ", "a", ")"), ("let _ = a;", "[", "a", "]"), ("let _ = a;", "A(", "a", ")"), ("let _ = a;", "A { a: ", "b", " }"), ("let _ = a;", "a @ ", "b", ""),
+    ("let _ = a;", "(a | ", "a", ")"), ("let _ = a;", "&", "a", ""), ("let _ = a;", "ref ", "a", ""), ("match a { _ => b }", "Some(", "a", ")"), ("match a { _ => b }", "", "a", "::b"), ("|_| a", "(", "a", ")"),
+    // Types
+    ("let a: _;", "[", "b", "]"), ("let a: _;", "(", "b", ")"), ("let a: _;", "(b, ", "b", ")"), ("let a: _;", "&", "b", ""), ("let a: _;", "&&", "b", ""), ("let a: _;", "&mut ", "b", ""), ("let a: _;", "A<", "b", ">"),
+    ("let a: _;", "A<b, ", "b", ">"), ("let a: _;", "fn(", "b", ")"), ("let a: _;", "fn(a: ", "b", ")"), ("let a: _;", "fn() -> ", "b", ""), ("let a: _;", "<", "b", " as c>::d"), ("let a: _;", "<", "b", ">::d"),
+    ("let a: _;", "<b as c<", "b", ">>::d"), ("let a: _;", "dyn A<", "b", ">"), ("let a: _;", "A<b = ", "c", ">"), ("let a: _;", "A<b: c<", "c", ">>"), ("let a: _;", "const { ", "b", " }"), ("let a: _;", "", "b", "::c"),
+    ("let a: _;", "const { return dyn A<", "b", ">; }"), ("let a: _;", "[", "b", "; 2]"), ("let a: _;", "Fn(", "b", ")"), ("let a: _;", "*const ", "b", ""), ("let a: dyn _;", "(", "b", ")"), ("fn a(b: _) {}", "impl A<", "b", ">"),
+    ("fn a(b: _) {}", "&(impl A<", "b", "> + B)"), ("fn a() -> _ {}", "[", "b", "]"), ("fn a() -> _;", "Option<", "b", ">"), ("a::<_>();", "A<", "b", ">"), ("a.b::<_>();", "A<", "b", ">"),
+    // Items
+    ("_", "fn a() {", "b", "}"), ("_", "impl A { fn a() {", "b", "} }"), ("_", "trait A { fn a() {", "b", "} }"), ("_", "#[a] fn b() { ", "c", " }"), ("_", "mod a {", "b", "}"), ("_", "const A: b = {", "c", "};"),
+    ("use a::_;", "{", "b", "}"), ("use a::_;", "{c, ", "b", "}"), ("use _;", "a::{", "b", "}"), ("use _;", "", "a", "::b"), ("#[_] struct A;", "a(", "b", ")"), ("#[_] struct A;", "", "a", "::b"), ("struct A { a: _ }", "(", "b", ")"),
+    ("struct A(_);", "(", "b", ")"), ("enum A { B(_) }", "(", "b", ")"), ("struct A<B: _>;", "C<", "c", ">"), ("fn a() where B: _ {}", "C<", "c", ">"), ("trait A: _ {}", "C<", "c", ">"), ("type A = _;", "[", "c", "]"),
+    ("impl _ {}", "A<", "c", ">"), ("impl _ for B {}", "A<", "c", ">"), ("fn a<T: _>() {}", "(", "c", ")"),
+    // Never closed, closed too often, or nonsense
+    ("_", "(", "a", ""), ("_", "[", "a", ""), ("_", "{", "a", ""), ("_", "f(", "a", ""), ("_", "fn a() {", "b", ""), ("_", "impl A {", "", ""), ("_", "", "a", ")"), ("_", "", "a", "}"), ("_", "", "a", "]"), ("_", "`{", "a", ""),
+    ("_", "match a {", "b", ""), ("_", "struct A {", "b", ""), ("_", "use a::{", "b", ""), ("_", "#[a(", "b", ""), ("_", "|a| (", "b", ""), ("_", "a < ", "b", ""), ("_", "let (", "a", ") = b;"), ("_", "let a: <", "b", ">;"),
+    ("_", "$$", "a", ""), ("_", "/// a\n", "", ""), ("_", "#[a] ", "", ""), ("_", "pub ", "", ""), ("_", "fn a(", "b", ") {}"), ("_", "if let (", "b", ") "), ("let a: _", "A<", "b", ""), ("let _", "(", "b", ""),
+]
+
+priv fn nest(piece: (str, str, str, str), times: u64) -> Vec<u8> {
+    let (around, before, middle, after) = piece
+    let at = around.find("_") ?? 0
+    let src: Vec<u8> = Vec.with_capacity((before.len() + after.len()) * times + around.len() + middle.len())
+    src.push_str(around[0..at])
+    for _ in 0..times { src.push_str(before) }
+    src.push_str(middle)
+    for _ in 0..times { src.push_str(after) }
+    src.push_str(around[at + 1..])
+    src
+}
+
+/// How deep the deepest node is.
+priv fn depth(tree: ast.Tree) -> u32 {
+    // Children have lower numbers than their parents.
+    let depths: Vec<u32> = Vec.filled(tree.len(), 0)
+    let deepest: u32 = 0
+    for id in tree.all() {
+        let here: u32 = 0
+        tree.each_child(id) { child => here = std.num.max(here, depths[child.index()] + 1) }
+        depths[id.index()] = here
+        deepest = std.num.max(deepest, here)
+    }
+    deepest
+}
+
+test "nesting has a limit that every form keeps" {
+    for piece in NESTED {
+        for times in [1u64, 2, 400, 499, 500, 501, 510, 2_000, 100_000] {
+            let src = nest(piece, times)
+            let s = read(src)?
+            assert depth(s.parsed.tree) <= 4 * MAX_DEPTH
+            let nodes: u64 = 0
+            for _ in s.parsed.tree.walk(s.parsed.tree.root()) { nodes += 1 }
+            assert nodes == s.parsed.tree.len()
+            // One error for the depth, however much there is of it.
+            let too_deep: u64 = 0
+            for error in s.parsed.errors { if error.code == .TooDeep { too_deep += 1 } }
+            assert too_deep <= 1
+        }
+    }
+}
+
+test "the limit is where it says" {
+    for (piece, most) in [(("_", "", "a", " + a"), 497u64), (("_", "", "a", ".b"), 498), (("_", "(", "a", ")"), 499), (("_", "fn a() { ", "b", " }"), 499), (("let a: _;", "[", "b", "]"), 498)] {
+        assert is_valid(nest(piece, most)) && !is_valid(nest(piece, most + 1))
+    }
+}
+
+test "different values in each other keep the limit" (seed: u64) {
+    // The values are first.
+    let values: u64 = 0
+    while !(NESTED[values].0 is "let _ = a;") { values += 1 }
+    let random = std.rand.seeded(seed)
+    for _ in 0..30 {
+        let before: Vec<u8> = []
+        let parts: Vec<u64> = []
+        // Only a few of them each time, so that chains such as `a.b` can get long.
+        let some: Vec<u64> = []
+        for _ in 0..1 + random.below(4) { some.push(random.below(values)) }
+        for _ in 0..3_000 {
+            let i = some[random.below(some.len())]
+            before.push_str(NESTED[i].1)
+            parts.push(i)
+        }
+        before.push_str("a")
+        for at in 0..parts.len() { before.push_str(NESTED[parts[parts.len() - 1 - at]].3) }
+        let s = read(before)?
+        assert depth(s.parsed.tree) <= 4 * MAX_DEPTH
+    }
+}
+
+test "what is under the limit has no error" {
+    let valid: u64 = 0
+    for piece in NESTED {
+        // Only those that are valid at all.
+        if !is_valid(nest(piece, 1)) || !is_valid(nest(piece, 2)) { continue }
+        assert is_valid(nest(piece, 60))
+        let s = read(nest(piece, 2_000))?
+        // It can't always tell which `>` belongs to what it left out.
+        assert s.parsed.errors[0].code == .TooDeep && s.parsed.errors.len() <= (if piece.1.contains("<") { 2 } else { 1 })
+        valid += 1
+    }
+    assert valid == 118
+}
+
+test "long sources take linear time" {
+    // Also things that are never closed or make no sense, with much after them.
+    let repeated: Vec<str> = ["a;", "a ", "a + ", "a b; ", "f(a b, c);\n", "(", ")", "}", "] ", "; ", "let ", "let a = 1\n", "let = ;", "fn a() {}\n", "fn a( {}\n", "fn ", "struct A { a b }\n",
+        "if a { } else ", "if ", "=> ", "{ ) ", "( } ", "[ ) ", "( ; ", "{ ( [ ", "a::", "a.b", "a.", "A { ", "#[a] ", "#", "/// a\n", "pub ", "impl A { a ", "match a { b ", "`{a} ", "`{", "a<", "a::<", "a: ",
+        "|a| ", "| ", "1 2 ", "'a ", "'a: ", "use a::{b ", ", ", "a!(", "mod a { ", "_ ", "_ = ", "$ ", "let a: &'a b = c; ", "as a ", "a as b ", "trait A { fn a(self) ", "-> ", "a == "]
+    for piece in repeated {
+        let src: Vec<u8> = []
+        while src.len() < 400_000 { src.push_str(piece) }
+        let start = std.perf.now_ns()
+        let s = read(src)?
+        // Anything worse than linear would take minutes.
+        assert std.perf.now_ns() - start < 1_000_000_000
+        assert s.parsed.tree.len() > 0
+    }
+    // Long lines, which the places of errors are guessed from.
+    for piece in ["f(a b) ", "{ a b ", "impl A { a ", "fn a() b "] {
+        let src: Vec<u8> = Vec.filled(200_000, ' ')
+        while src.len() < 400_000 { src.push_str(piece) }
+        let start = std.perf.now_ns()
+        let _ = read(src)?
+        assert std.perf.now_ns() - start < 1_000_000_000
+    }
+}
+
+test "names and positions in a source of many pages" {
+    let src: Vec<u8> = []
+    while src.len() < 300_000 { src.push_str("let first = second.third(fourth); // comment\n") }
+    let s = read(src)?
+    assert s.parsed.errors.is_empty() && s.parsed.tree.len() % 5 == 1
+    let names: u64 = 0
+    for id in s.parsed.tree.all() {
+        if s.parsed.tree.get(id) is .Path(path) {
+            if s.parsed.tree.get(path) is .Name(name) {
+                let from = s.tokens.start(s.parsed.tree.token(path).to_u64()).to_u64()
+                assert s.names.text(name).eq(s.src[from..from + 6])
+                names += 1
+            }
+        }
+    }
+    assert names > 10_000
+}

@@ -1,0 +1,57 @@
+/// Where tokens start, in 2 bytes for each.
+///
+/// Offsets need 32 bits, but the upper 16 only change every 64 KB. So each token has the lower ones, and `pages` says from which
+/// token on the upper ones are higher. With a `u32` for each token, a parsed file would take about 20% more memory, for no clear
+/// difference in time.
+namespace lexer
+
+pub struct Starts {
+    /// The low 16 bits. Alone they are only right in files below 64 KB, so nothing outside of this file reads them.
+    /// `State.push_simple` is the one other place that writes them.
+    priv lows: Vec<u16>
+    /// For every further 64 KB of the source, the first token that starts there or later. So it is empty for most files.
+    priv pages: Vec<u32>
+}
+
+/// Where token `i` starts.
+pub fn Starts.at(starts: Starts, i: u64) -> u32 {
+    let from: u64 = 0
+    let to = starts.pages.len()
+    while from < to {
+        let middle = (from + to) / 2
+        if starts.pages[middle].to_u64() <= i { from = middle + 1 } else { to = middle }
+    }
+    (from.to_u32() << 16) | starts.lows[i].to_u32()
+}
+
+/// `at` for a caller that goes through the tokens in order, and keeps `page` between the calls, from 0. Much faster in big files.
+@inline(always)
+pub fn Starts.next(starts: Starts, i: u64, mut page: u32) -> u32 {
+    while page.to_u64() < starts.pages.len() && starts.pages[page.to_u64()].to_u64() <= i { page += 1 }
+    (page << 16) | starts.lows[i].to_u32()
+}
+
+/// The bytes of heap they hold.
+pub fn Starts.heap(starts: Starts) -> u64 {
+    starts.lows.cap() * std.mem.size_of<u16>() + starts.pages.cap() * std.mem.size_of<u32>()
+}
+
+@inline(always)
+priv fn low_bits(start: u64) -> u16 { (start & 0xFFFF).to_u16() }
+
+/// Whether all offsets from `from` to `to` have the same upper bits.
+@inline(always)
+priv fn is_one_page(from: u64, to: u64) -> bool { (from ^ to) >> 16 == 0 }
+
+/// Has to come before token `i`, the next one, gets its place, which is at `start` or later.
+@inline(always)
+priv fn turn_pages(mut starts: Starts, i: u64, start: u64) {
+    while starts.pages.len() < start >> 16 { starts.pages.push(i.to_u32()) }
+}
+
+/// Where token `i` starts, one of the last. Looks for its page from the end.
+priv fn start_of_last(starts: Starts, i: u64) -> u64 {
+    let page = starts.pages.len()
+    while page > 0 && starts.pages[page - 1].to_u64() > i { page -= 1 }
+    (page << 16) | starts.lows[i].to_u64()
+}

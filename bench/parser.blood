@@ -1,0 +1,84 @@
+/// Times source to syntax tree, and reading that tree. See bench/README.md.
+namespace bench.parser
+
+priv const RUNS: u64 = 200
+
+/// What a pass over the tree does at least: look at each node, and use something of it.
+priv fn read(tree: ast.Tree) -> u64 {
+    let sum: u64 = 0
+    for id in tree.walk(tree.root()) {
+        match tree.get(id) {
+            .Expr(expr) => match tree.get(expr) {
+                .Call { args, .. } => sum += args.len.to_u64()
+                .Field { name, .. } => sum += name.id.to_u64()
+                .Binary { left, .. } => sum += left.index()
+                .MethodCall { name, .. } => sum += name.id.to_u64()
+                _ => sum += 1
+            }
+            .Path(path) => if tree.get(path) is .Name(name) { sum += name.id.to_u64() }
+            .Pat(pat) => if tree.get(pat) is .Bind { name, .. } { sum += name.id.to_u64() }
+            .Stmt(stmt) => if tree.get(stmt) is .Let { pat, .. } { sum += pat.index() }
+            .Block(block) => sum += tree.get(block).stmts.len.to_u64()
+            .Item(item) => if tree.get(item) is .Fn { params, .. } { sum += params.len.to_u64() }
+            _ => sum += 1
+        }
+    }
+    sum
+}
+
+priv fn walk(tree: ast.Tree) -> u64 {
+    let nodes: u64 = 0
+    for _ in tree.walk(tree.root()) { nodes += 1 }
+    nodes
+}
+
+priv fn measure(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, ast.TooManyTokens } {
+    let src = std.sys.Fs.read(path)?
+    let times: [Vec<u64>; 5] = [[], [], [], [], []]
+    for _ in 0..RUNS {
+        let start = std.perf.now_ns()
+        let all = names.Names.new()
+        let tokens = lexer.lex(src)
+        let lexed = std.perf.now_ns()
+        let parsed = parser.parse(src, tokens, mut all)?
+        let end = std.perf.now_ns()
+        times[0].push(end - start)
+        times[1].push(lexed - start)
+        times[2].push(end - lexed)
+        parsed.tree.len().black_box()
+    }
+    let allocated = std.perf.heap_bytes()
+    let allocs = std.perf.heap_allocs()
+    let all = names.Names.new()
+    let tokens = lexer.lex(src)
+    let parsed = parser.parse(src, tokens, mut all)?
+    allocated = std.perf.heap_bytes() - allocated
+    allocs = std.perf.heap_allocs() - allocs
+    for _ in 0..RUNS {
+        let start = std.perf.now_ns()
+        walk(parsed.tree).black_box()
+        let walked = std.perf.now_ns()
+        read(parsed.tree).black_box()
+        times[3].push(walked - start)
+        times[4].push(std.perf.now_ns() - walked)
+    }
+    let table = all.heap()
+    let heap = parsed.tree.heap() + tokens.heap() + table
+    let out = "$path source=${src.len()} tokens=${tokens.kinds.len()} nodes=${parsed.tree.len()} names=${all.len()} errors=${tokens.errors.len() + parsed.errors.len()}\n"
+    out.push("  heap=$heap tree=${parsed.tree.heap()} tokens=${tokens.heap()} names=$table allocated=$allocated allocs=$allocs\n")
+    let what = ["parse (source to tree)", "  lexing", "  parsing", "walk", "read"]
+    for i in 0..times.len() {
+        // The first is the fastest then, and the middle one the median.
+        times[i].sort()
+        out.push("  ${what[i]} min_ns=${times[i][0]} median_ns=${times[i][RUNS / 2]}\n")
+    }
+    out
+}
+
+pub fn main() fails { std.sys.IoError, ast.TooManyTokens } {
+    provide { std.sys.Host } {
+        let paths = std.os.args()
+        if paths.is_empty() { paths = ["bench/corpus/common.roze", "bench/corpus/varied.roze", "bench/corpus/real.roze"] }
+        for path in paths { std.sys.Stdio.write_out(measure(path)?)? }
+    }
+}

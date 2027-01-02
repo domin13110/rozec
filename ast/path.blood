@@ -1,0 +1,118 @@
+/// Paths: names, with `::` and type arguments.
+namespace ast
+
+/// A path is made from left to right, so this is its last part, and `base` is what comes before it.
+@derive(Copy)
+pub enum Path {
+    Name(names.Name)
+    /// `self`
+    SelfValue
+    /// `Self`
+    SelfType
+    /// `super`, or `base::super` as in `super::super::shop`
+    Super(Option<Id<Path>>)
+    Crate
+    /// `base::name`
+    Scoped { base: Id<Path>, name: names.Name }
+    /// `base<A, B>`, or `base::<A, B>` in an expression
+    Generic { base: Id<Path>, args: List<TypeArg> }
+    /// `<T as Trait>` or `<T>`, before `::`
+    Qualified { ty: Id<Type>, as_trait: Option<Id<Path>> }
+    Error
+}
+
+@derive(Copy)
+pub enum TypeArg {
+    Type(Id<Type>)
+    /// `Item = str`
+    Equals { name: Id<Path>, ty: Id<Type> }
+    /// `Item: Describe + Label`
+    Bounds { name: Id<Path>, bounds: List<Path> }
+}
+
+impl View for Path {
+    fn read(tree: Tree, raw: u32) -> Path {
+        let node = node_at(tree, raw)
+        let last = raw.wrapping_sub(1)
+        match kind_of(node) {
+            .Name => .Name(names.Name { id: node.data })
+            .SelfValue => .SelfValue
+            .SelfType => .SelfType
+            .Super => .Super(.None)
+            .ScopedSuper => .Super(.Some(Id<Path> { raw: last }))
+            .Crate => .Crate
+            .Scoped => .Scoped { base: Id<Path> { raw: last }, name: names.Name { id: node.data } }
+            .Generic => {
+                let all = children<TypeArg>(tree, raw, node, 0)
+                .Generic { base: Id<Path> { raw: tree.at(all, 0).raw }, args: sublist(all, 1, 0) }
+            }
+            .Qualified => .Qualified { ty: Id<Type> { raw: last }, as_trait: .None }
+            .QualifiedAs => .Qualified { ty: Id<Type> { raw: extra(tree, node, 1) }, as_trait: .Some(Id<Path> { raw: last }) }
+            .Error => .Error
+            _ => wrong_path()
+        }
+    }
+}
+
+impl View for TypeArg {
+    fn read(tree: Tree, raw: u32) -> TypeArg {
+        let node = node_at(tree, raw)
+        match kind_of(node) {
+            .ArgEquals => .Equals { name: Id<Path> { raw: node.data }, ty: Id<Type> { raw: raw - 1 } }
+            .ArgBounds => {
+                let all = children<Path>(tree, raw, node, 0)
+                .Bounds { name: tree.at(all, 0), bounds: sublist(all, 1, 0) }
+            }
+            _ => .Type(Id<Type> { raw })
+        }
+    }
+}
+
+@cold
+priv fn wrong_path() -> Path {
+    assert false
+    .Error
+}
+
+/// One name, in a path, expression, type, pattern, `use` or attribute.
+@inline
+pub fn Builder.name(mut b: Builder, token: u32, name: names.Name) -> Id<Path> { Id<Path> { raw: push(mut b, .Name, token, name.id) } }
+
+pub fn Builder.self_value(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .SelfValue, token, 0) } }
+pub fn Builder.self_type(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .SelfType, token, 0) } }
+pub fn Builder.crate_path(mut b: Builder, token: u32) -> Id<Path> { Id<Path> { raw: push(mut b, .Crate, token, 0) } }
+
+/// `base` is what comes before it in `super::super`.
+pub fn Builder.super_path(mut b: Builder, base: Option<Id<Path>>, token: u32) -> Id<Path> {
+    match base {
+        .Some(path) => Id<Path> { raw: one(mut b, .ScopedSuper, token, 0, path.raw) }
+        .None => Id<Path> { raw: push(mut b, .Super, token, 0) }
+    }
+}
+
+/// `token` is the one of the name.
+pub fn Builder.scoped(mut b: Builder, base: Id<Path>, token: u32, name: names.Name) -> Id<Path> {
+    Id<Path> { raw: one(mut b, .Scoped, token, name.id, base.raw) }
+}
+
+/// `close` is the `>`, or a token that starts with the rest of it, such as `>>`.
+pub fn Builder.generic(mut b: Builder, base: Id<Path>, args: Pending<TypeArg>, close: u32) -> Id<Path> {
+    Id<Path> { raw: many(mut b, .Generic, close, [], single(base.raw), args.from, NO_CHILDREN) }
+}
+
+pub fn Builder.qualified(mut b: Builder, open: u32, start: Start, ty: Id<Type>, as_trait: Option<Id<Path>>, close: u32) -> Id<Path> {
+    let first = starts_at(open) | half(start)
+    match as_trait {
+        .Some(path) => Id<Path> { raw: more(mut b, .QualifiedAs, close, [first, ty.raw], path.raw) }
+        .None => Id<Path> { raw: one(mut b, .Qualified, close, first, ty.raw) }
+    }
+}
+
+/// The name of an associated type can have arguments too, so it is a path.
+pub fn Builder.arg_equals(mut b: Builder, name: Id<Path>, eq: u32, ty: Id<Type>) -> Id<TypeArg> {
+    Id<TypeArg> { raw: two(mut b, .ArgEquals, eq, name.raw, ty.raw) }
+}
+
+pub fn Builder.arg_bounds(mut b: Builder, name: Id<Path>, colon: u32, bounds: Pending<Path>) -> Id<TypeArg> {
+    Id<TypeArg> { raw: many(mut b, .ArgBounds, colon, [], single(name.raw), bounds.from, NO_CHILDREN) }
+}

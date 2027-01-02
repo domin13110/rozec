@@ -1,0 +1,141 @@
+namespace names
+
+test "sizes stay as they are" {
+    assert std.mem.size_of<Name>() == 4
+}
+
+test "the same text has the same id" {
+    let names = without_words()
+    let src = b"agent Agent agent agent2 _ a r r#type type r#[x] r#1; abcdefgh abcdefghi abcdefg agent"
+    assert names.add(src, 0).id == 0
+    assert names.add(src, 6).id == 1
+    assert names.add(src, 12).id == 0
+    assert names.add(src, 18).id == 2
+    assert names.text(names.add(src, 25)).eq(b"_")
+    assert names.text(names.add(src, 27)).eq(b"a")
+    assert names.text(names.add(src, 29)).eq(b"r")
+    let raw = names.add(src, 31)
+    assert names.text(raw).eq(b"type")
+    assert names.add(src, 38) == raw
+    // Not raw names, so this is the name `r`.
+    assert names.text(names.add(src, 43)).eq(b"r")
+    assert names.text(names.add(src, 49)).eq(b"r")
+    for at in [54u64, 63, 73] { assert names.text(names.add(src, at)).len() == [8u64, 9, 7][(at - 54) / 9] }
+    // At the very end of the source.
+    assert names.add(src, src.len() - 5).id == 0
+    assert names.len() == 10
+}
+
+/// Every length around the 8, 16 and 32 bytes that are read at once, followed by every kind of byte,
+/// and at every distance from the end of the source.
+test "names of every length, next to anything" {
+    let names = without_words()
+    let letters = b"Zz09_aAbcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_________abcdefgh"
+    for len in 1..80 {
+        let want = names.add(letters[0..len], 0)
+        assert names.len() == len && names.text(want).eq(letters[0..len])
+        for next in [0u8, ' ', '/', ':', '@', '[', '^', '`', '{', 128, 255] {
+            for more in [0u64, 1, 7, 15, 16, 31, 40] {
+                let src = b"=".to_vec()
+                src.push_bytes(letters[0..len])
+                src.push(next)
+                // Letters again, which must not count.
+                for _ in 0..more { src.push('x') }
+                assert names.add(src, 1) == want
+                let raw = b"r#".to_vec()
+                raw.push_bytes(src[1..])
+                assert names.add(raw, 0) == want
+            }
+        }
+        // A different last byte is another name.
+        let other = letters[0..len].to_vec()
+        other[len - 1] = if len % 2 == 0 { '8' } else { '7' }
+        if other[len - 1] == letters[len - 1] { continue }
+        let scratch = without_words()
+        assert scratch.add(letters[0..len], 0) != scratch.add(other, 0)
+    }
+}
+
+/// So many that the table grows often, and that several pairs have the same 32-bit hash.
+test "many names keep their ids" {
+    let names = without_words()
+    let count: u64 = 300_000
+    for round in 0..2 {
+        for i in 0..count {
+            let text: Vec<u8> = []
+            if i % 3 == 0 { text.push_bytes(b"a_name_over_sixteen_bytes_") }
+            text.push('n')
+            text.push_u64(i)
+            let name = names.add(text, 0)
+            assert name.id.to_u64() == i
+            if round == 1 { assert names.text(name).eq(text) }
+        }
+    }
+    assert names.len() == count
+}
+
+/// How many slots lie between where the search for a name starts and where it is, for all names together.
+priv fn detours(names: Names) -> u64 {
+    let sum: u64 = 0
+    for i in 0..names.len() {
+        let text = names.text(Name { id: i.to_u32() })
+        let padded = text.to_vec()
+        for _ in 0..2 * HEAD { padded.push(0) }
+        let hash: u32 = 0
+        let at: u64 = 0
+        loop {
+            let bytes = std.simd.u8x16.load(padded, at)
+            hash = hash_of(hash, bytes)
+            if text.len() <= SHORT || at + HEAD > text.len() { break }
+            at += HEAD
+        }
+        let slot = first_slot(names, hash)
+        while names.slots[slot].to_u64() != i + 1 {
+            sum += 1
+            slot = slot_after(names, slot)
+        }
+    }
+    sum
+}
+
+test "names that differ in one or two bytes are spread out" {
+    for len in [2u64, 7, 8, 9, 15, 16, 17, 32, 40] {
+        for at in 0..len - 1 {
+            let names = without_words()
+            for c in 0..26 {
+                for d in 0..26 {
+                    let text: Vec<u8> = Vec.filled(len, '_')
+                    text[at] = 'a' + c.to_u8()
+                    text[at + 1] = 'a' + d.to_u8()
+                    names.add(text, 0)
+                }
+            }
+            assert names.len() == 676 && detours(names) < 676 / 2
+        }
+    }
+}
+
+test "the known words have the same id in every table" {
+    let names = Names.new()
+    assert names.len() == WORDS && WORDS <= 64
+    for i in 0..WORDS {
+        let word: Word = std.arena.Ordinal.of(i)
+        let text = text_of(word)
+        assert word.name().id.to_u64() == i && names.text(word.name()).eq(text)
+        assert names.add(text, 0) == word.name()
+        assert word.name().word() is .Some(same) && same == word
+    }
+    let other = names.add(b"other", 0)
+    assert other.word() is .None
+    let taken = names.take()
+    assert names.len() == 0 && taken.add(b"other", 0) == other
+}
+
+/// Found by trying. The hash of these two is the same, so only their texts tell them apart. That needs a new pair if the hash changes.
+test "long names with the same hash stay different" {
+    let names = without_words()
+    assert names.add(b"part_of_waggvtqv", 0).id == 0
+    let other = names.add(b"part_of_unwnkbgb", 0)
+    assert other.id == 1 && names.text(other).eq(b"part_of_unwnkbgb")
+    assert long_hash(names, 1) == long_hash(names, 2)
+}
