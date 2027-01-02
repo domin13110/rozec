@@ -135,38 +135,18 @@ pub enum Meta {
     Error
 }
 
-/// The first word of an item has the visibility here, and what is there of its optional parts.
-priv const VIS_SHIFT: u32 = 1
-priv const HAS_TYPE_PARAMS: u32 = 16
-priv const HAS_WHERE: u32 = 32
-/// The type of a function's result, a const or an alias, or the trait of an impl.
-priv const HAS_TYPE: u32 = 64
-/// The bounds of a trait or alias, or the value of a const.
-priv const HAS_MORE: u32 = 128
-
-/// The word of a `ParamSelf` has the `Receiver` here.
-priv const RECEIVER_SHIFT: u32 = 1
-
-@inline
-priv fn vis_of(first: u32) -> Vis { std.arena.Ordinal.of(((first >> VIS_SHIFT) & 7).to_u64()) }
-
-@inline
-priv fn vis_bits(vis: Vis) -> u32 { std.arena.Ordinal.index(vis).to_u32() << VIS_SHIFT }
-
-@inline
-priv fn flag<T>(id: Option<T>, bit: u32) -> u32 { if id is .None { 0 } else { bit } }
-
 /// Goes through the children of an item, of which some may not be there.
 @derive(Copy)
 priv struct Parts {
     all: List<Node>
+    /// The first word of the item.
     flags: u32
     next: u32
 }
 
 /// The next child, if it is there.
 @inline
-priv fn Parts.part<T>(mut parts: Parts, tree: Tree, flag: u32) -> Option<Id<T>> {
+priv fn Parts.take<T>(mut parts: Parts, tree: Tree, flag: u32) -> Option<Id<T>> {
     if parts.flags & flag == 0 { return .None }
     parts.next += 1
     .Some(Id<T> { raw: tree.at(parts.all, parts.next - 1).raw })
@@ -174,24 +154,28 @@ priv fn Parts.part<T>(mut parts: Parts, tree: Tree, flag: u32) -> Option<Id<T>> 
 
 /// The children of the next child, if it is there. That one is a group with so many words.
 @inline
-priv fn Parts.group<T>(mut parts: Parts, tree: Tree, flag: u32, words: u32) -> List<T> {
-    let .Some(group) = parts.part<Node>(tree, flag) else { return empty() }
+priv fn Parts.take_list<T>(mut parts: Parts, tree: Tree, flag: u32, words: u32) -> List<T> {
+    let .Some(group) = parts.take<Node>(tree, flag) else { return empty() }
     children(tree, group.raw, node_at(tree, group.raw), words)
 }
 
 /// All children from the next on, except for the last ones.
 @inline
-priv fn Parts.rest<T>(mut parts: Parts, except: u32) -> List<T> {
+priv fn Parts.take_rest<T>(mut parts: Parts, except: u32) -> List<T> {
     let from = parts.next
     parts.next = parts.all.len - except
-    part(parts.all, from, except)
+    sublist(parts.all, from, except)
 }
+
+/// 1 if this part is there, or 0.
+@inline
+priv fn Parts.count(parts: Parts, flag: u32) -> u32 { if parts.flags & flag == 0 { 0 } else { 1 } }
 
 /// The attributes and doc comments of an item, field or variant. `id` can be from a list, where it includes them, or
 /// from `walk` or `all`, which give them and the item itself after each other.
 pub fn Tree.attributes<T: HasAttributes>(tree: Tree, id: Id<T>) -> List<Attribute> {
     let raw = if kind_at(tree, id.raw) == .Attributed { id.raw } else if is_inside(tree, id.raw, .Attributed) { id.raw + 1 } else { return empty() }
-    part(children<Attribute>(tree, raw, node_at(tree, raw), 0), 0, 1)
+    sublist(children<Attribute>(tree, raw, node_at(tree, raw), 0), 0, 1)
 }
 
 priv trait HasAttributes {}
@@ -268,53 +252,53 @@ impl View for Item {
         if kind == .Use { return .Use { vis: vis_of(extra(tree, node, 0)), tree: Id<UseTree> { raw: raw - 1 } } }
         let shape = shape_of(node)
         assert shape.class == .Item
-        let first = word(tree, node, 0)
+        let flags = word(tree, node, 0)
         let name = names.Name { id: word(tree, node, 1) }
-        let vis = vis_of(first)
-        let parts = Parts { all: children(tree, raw, node, shape.words.to_u32()), flags: first, next: 0 }
-        let type_params: List<TypeParam> = parts.group(tree, HAS_TYPE_PARAMS, 1)
+        let vis = vis_of(flags)
+        let parts = Parts { all: children(tree, raw, node, shape.words.to_u32()), flags, next: 0 }
+        let type_params: List<TypeParam> = parts.take_list(tree, HAS_TYPE_PARAMS, 1)
         match kind {
             .Fn | .FnDeclare => {
-                let after = (if first & HAS_TYPE != 0 { 1 } else { 0 }) + (if first & HAS_WHERE != 0 { 1 } else { 0 }) + (if kind == .Fn { 1 } else { 0 })
-                let params: List<Param> = parts.rest(after)
-                let result: Option<Id<Type>> = parts.part(tree, HAS_TYPE)
-                let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
+                let after = parts.count(HAS_RESULT) + parts.count(HAS_WHERE) + (if kind == .Fn { 1 } else { 0 })
+                let params: List<Param> = parts.take_rest(after)
+                let result: Option<Id<Type>> = parts.take(tree, HAS_RESULT)
+                let predicates: List<Predicate> = parts.take_list(tree, HAS_WHERE, 0)
                 .Fn { vis, name, type_params, params, result, predicates, body: if kind == .Fn { .Some(Id<Block> { raw: raw - 1 }) } else { .None } }
             }
             .StructUnit | .StructNamed => {
-                let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
-                let fields: List<Field> = parts.rest(0)
+                let predicates: List<Predicate> = parts.take_list(tree, HAS_WHERE, 0)
+                let fields: List<Field> = parts.take_rest(0)
                 .Struct { vis, name, type_params, predicates, fields: if kind == .StructUnit { .Unit } else { .Named(fields) } }
             }
             .StructTuple => {
-                let fields: List<Field> = parts.rest(if first & HAS_WHERE != 0 { 1 } else { 0 })
-                .Struct { vis, name, type_params, predicates: parts.group(tree, HAS_WHERE, 0), fields: .Tuple(fields) }
+                let fields: List<Field> = parts.take_rest(parts.count(HAS_WHERE))
+                .Struct { vis, name, type_params, predicates: parts.take_list(tree, HAS_WHERE, 0), fields: .Tuple(fields) }
             }
             .Enum => {
-                let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
-                .Enum { vis, name, type_params, predicates, variants: parts.rest(0) }
+                let predicates: List<Predicate> = parts.take_list(tree, HAS_WHERE, 0)
+                .Enum { vis, name, type_params, predicates, variants: parts.take_rest(0) }
             }
             .Trait => {
-                let bounds: List<Path> = parts.group(tree, HAS_MORE, 0)
-                let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
-                .Trait { vis, name, type_params, bounds, predicates, items: parts.rest(0) }
+                let bounds: List<Path> = parts.take_list(tree, HAS_BOUNDS, 0)
+                let predicates: List<Predicate> = parts.take_list(tree, HAS_WHERE, 0)
+                .Trait { vis, name, type_params, bounds, predicates, items: parts.take_rest(0) }
             }
             .Impl => {
-                let of_trait: Option<Id<Path>> = parts.part(tree, HAS_TYPE)
+                let of_trait: Option<Id<Path>> = parts.take(tree, HAS_TRAIT)
                 let ty = Id<Type> { raw: tree.at(parts.all, parts.next).raw }
                 parts.next += 1
-                let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
-                .Impl { type_params, of_trait, ty, predicates, items: parts.rest(0) }
+                let predicates: List<Predicate> = parts.take_list(tree, HAS_WHERE, 0)
+                .Impl { type_params, of_trait, ty, predicates, items: parts.take_rest(0) }
             }
             .TypeAlias => {
-                let bounds: List<Path> = parts.group(tree, HAS_MORE, 0)
-                let ty: Option<Id<Type>> = parts.part(tree, HAS_TYPE)
-                .TypeAlias { vis, name, type_params, bounds, ty, predicates: parts.group(tree, HAS_WHERE, 0) }
+                let bounds: List<Path> = parts.take_list(tree, HAS_BOUNDS, 0)
+                let ty: Option<Id<Type>> = parts.take(tree, HAS_TYPE)
+                .TypeAlias { vis, name, type_params, bounds, ty, predicates: parts.take_list(tree, HAS_WHERE, 0) }
             }
             _ => {
                 assert kind == .Const
-                let ty: Option<Id<Type>> = parts.part(tree, HAS_TYPE)
-                .Const { vis, name, ty, value: parts.part(tree, HAS_MORE) }
+                let ty: Option<Id<Type>> = parts.take(tree, HAS_TYPE)
+                .Const { vis, name, ty, value: parts.take(tree, HAS_VALUE) }
             }
         }
     }
@@ -349,7 +333,7 @@ impl View for Param {
     fn read(tree: Tree, raw: u32) -> Param {
         let node = node_at(tree, raw)
         match kind_of(node) {
-            .ParamSelf => .Receiver(std.arena.Ordinal.of(((node.data >> RECEIVER_SHIFT) & 3).to_u64()))
+            .ParamSelf => .Receiver(receiver_of(node.data))
             .Param => .Typed { pat: Id<Pat> { raw: node.data }, ty: Id<Type> { raw: raw - 1 } }
             _ => .Untyped(Id<Pat> { raw })
         }
@@ -364,14 +348,14 @@ impl View for TypeParam {
         let name = names.Name { id: word(tree, node, 0) }
         let all = children<Path>(tree, raw, node, 1)
         if kind == .TypeParamBounds { return TypeParam { name, bounds: all, default: .None } }
-        TypeParam { name, bounds: part(all, 0, 1), default: .Some(Id<Type> { raw: raw - 1 }) }
+        TypeParam { name, bounds: sublist(all, 0, 1), default: .Some(Id<Type> { raw: raw - 1 }) }
     }
 }
 
 impl View for Predicate {
     fn read(tree: Tree, raw: u32) -> Predicate {
         let all = children<Path>(tree, raw, node_at(tree, raw), 0)
-        Predicate { ty: Id<Type> { raw: tree.at(all, 0).raw }, bounds: part(all, 1, 0) }
+        Predicate { ty: Id<Type> { raw: tree.at(all, 0).raw }, bounds: sublist(all, 1, 0) }
     }
 }
 
@@ -385,7 +369,7 @@ impl View for UseTree {
             .UseGlobAll => .Glob { path: .None }
             .UseGroup => {
                 let all = children<UseTree>(tree, raw, node, 0)
-                .Group { path: .Some(Id<Path> { raw: tree.at(all, 0).raw }), trees: part(all, 1, 0) }
+                .Group { path: .Some(Id<Path> { raw: tree.at(all, 0).raw }), trees: sublist(all, 1, 0) }
             }
             .UseGroupAll => .Group { path: .None, trees: children(tree, raw, node, 1) }
             .Error => .Error
@@ -438,7 +422,7 @@ pub fn Builder.let_stmt(mut b: Builder, token: u32, pat: Id<Pat>, ty: Option<Id<
 pub fn Builder.visible(mut b: Builder, first: u32, vis: Vis, let_stmt: Id<Stmt>) -> Id<Stmt> {
     let inside = node_at(b.tree, let_stmt.raw)
     assert kind_of(inside) is .LetDeclare | .LetDeclareType | .LetValue | .LetTypeValue | .LetElse | .LetTypeElse
-    Id<Stmt> { raw: one(mut b, .LetVisible, inside.head >> 8, at(first) | vis_bits(vis), let_stmt.raw) }
+    Id<Stmt> { raw: one(mut b, .LetVisible, token_of(inside), starts_at(first) | vis_bits(vis), let_stmt.raw) }
 }
 
 /// An expression with a `;`. For one without, use `Id.as_stmt`.
@@ -448,7 +432,7 @@ pub fn Builder.semi(mut b: Builder, value: Id<Expr>, token: u32) -> Id<Stmt> { I
 pub fn Builder.empty_stmt(mut b: Builder, token: u32) -> Id<Stmt> { Id<Stmt> { raw: push(mut b, .Empty, token, 0) } }
 
 /// Consecutive `//!` lines.
-pub fn Builder.inner_doc(mut b: Builder, first: u32, last: u32) -> Id<Stmt> { Id<Stmt> { raw: push(mut b, .InnerDoc, last, at(first)) } }
+pub fn Builder.inner_doc(mut b: Builder, first: u32, last: u32) -> Id<Stmt> { Id<Stmt> { raw: push(mut b, .InnerDoc, last, starts_at(first)) } }
 
 /// The start of an item. `first` is its first token after the attributes, such as `pub` or `fn`.
 @derive(Copy)
@@ -460,7 +444,7 @@ pub struct Head {
 }
 
 @inline
-priv fn Head.word(head: Head, flags: u32) -> u32 { at(head.first) | vis_bits(head.vis) | flags }
+priv fn Head.word(head: Head, flags: u32) -> u32 { starts_at(head.first) | vis_bits(head.vis) | flags }
 
 /// The brackets around type parameters.
 @derive(Copy)
@@ -474,7 +458,7 @@ pub struct Bounds {}
 
 /// `close` is the `>`, or a token that starts with the rest of it.
 pub fn Builder.type_params(mut b: Builder, open: u32, params: Pending<TypeParam>, close: u32) -> Id<TypeParams> {
-    Id<TypeParams> { raw: many(mut b, .Generics, close, [at(open)], FEW, params.from, FEW) }
+    Id<TypeParams> { raw: many(mut b, .Generics, close, [starts_at(open)], NO_CHILDREN, params.from, NO_CHILDREN) }
 }
 
 pub fn Builder.type_param(mut b: Builder, token: u32, name: names.Name, bounds: Pending<Path>, default: Option<Id<Type>>) -> Id<TypeParam> {
@@ -483,22 +467,22 @@ pub fn Builder.type_param(mut b: Builder, token: u32, name: names.Name, bounds: 
         return Id<TypeParam> { raw: push(mut b, .TypeParam, token, name.id) }
     }
     let kind: Kind = if default is .None { .TypeParamBounds } else { .TypeParamDefault }
-    Id<TypeParam> { raw: many(mut b, kind, token, [name.id], FEW, bounds.from, and(FEW, default)) }
+    Id<TypeParam> { raw: many(mut b, kind, token, [name.id], NO_CHILDREN, bounds.from, NO_CHILDREN.plus(default)) }
 }
 
 /// `token` is the `where`.
 pub fn Builder.where_clause(mut b: Builder, token: u32, predicates: Pending<Predicate>) -> Id<Where> {
-    Id<Where> { raw: many(mut b, .Where, token, [], FEW, predicates.from, FEW) }
+    Id<Where> { raw: many(mut b, .Where, token, [], NO_CHILDREN, predicates.from, NO_CHILDREN) }
 }
 
 /// `token` is the `:`.
 pub fn Builder.predicate(mut b: Builder, ty: Id<Type>, token: u32, bounds: Pending<Path>) -> Id<Predicate> {
-    Id<Predicate> { raw: many(mut b, .Predicate, token, [], single(ty.raw), bounds.from, FEW) }
+    Id<Predicate> { raw: many(mut b, .Predicate, token, [], single(ty.raw), bounds.from, NO_CHILDREN) }
 }
 
 /// `token` is the `:`.
 pub fn Builder.bounds(mut b: Builder, token: u32, bounds: Pending<Path>) -> Id<Bounds> {
-    Id<Bounds> { raw: many(mut b, .Bounds, token, [], FEW, bounds.from, FEW) }
+    Id<Bounds> { raw: many(mut b, .Bounds, token, [], NO_CHILDREN, bounds.from, NO_CHILDREN) }
 }
 
 @derive(Copy)
@@ -509,11 +493,11 @@ pub enum Body {
 }
 
 pub fn Builder.fn_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, params: Pending<Param>, result: Option<Id<Type>>, predicates: Option<Id<Where>>, body: Body) -> Id<Item> {
-    let first = head.word(flag(type_params, HAS_TYPE_PARAMS) | flag(result, HAS_TYPE) | flag(predicates, HAS_WHERE))
-    let before = and(FEW, type_params)
-    let after = and(and(FEW, result), predicates)
+    let first = head.word(flag(type_params, HAS_TYPE_PARAMS) | flag(result, HAS_RESULT) | flag(predicates, HAS_WHERE))
+    let before = NO_CHILDREN.plus(type_params)
+    let after = NO_CHILDREN.plus(result).plus(predicates)
     let raw = match body {
-        .Block(block) => many(mut b, .Fn, head.token, [first, head.name.id], before, params.from, and(after, Option<Id<Block>>.Some(block)))
+        .Block(block) => many(mut b, .Fn, head.token, [first, head.name.id], before, params.from, after.plus(Option<Id<Block>>.Some(block)))
         .None(semi) => many(mut b, .FnDeclare, head.token, [first, head.name.id, semi], before, params.from, after)
     }
     Id<Item> { raw }
@@ -526,7 +510,7 @@ pub fn Builder.param(mut b: Builder, pat: Id<Pat>, token: u32, ty: Id<Type>) -> 
 /// `token` is the `self`. A `&` and `mut` are right before it.
 pub fn Builder.receiver(mut b: Builder, receiver: Receiver, token: u32) -> Id<Param> {
     let first = token - match receiver { .Value => 0, .MutValue | .Ref => 1, .RefMut => 2 }
-    Id<Param> { raw: push(mut b, .ParamSelf, token, at(first) | (std.arena.Ordinal.index(receiver).to_u32() << RECEIVER_SHIFT)) }
+    Id<Param> { raw: push(mut b, .ParamSelf, token, starts_at(first) | receiver_bits(receiver)) }
 }
 
 /// Opens the list of everything between an item's brackets. All parts before it, such as `where`, have to
@@ -543,40 +527,41 @@ pub enum FieldsKind { Unit, Tuple, Named }
 pub fn Builder.struct_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, predicates: Option<Id<Where>>, kind: FieldsKind, fields: Pending<Field>, last: u32) -> Id<Item> {
     assert kind != .Unit || b.count(fields) == 0
     let node: Kind = match kind { .Unit => .StructUnit, .Tuple => .StructTuple, .Named => .StructNamed }
-    let (before, after) = if kind == .Tuple { (and(FEW, type_params), and(FEW, predicates)) } else { (and(and(FEW, type_params), predicates), FEW) }
+    let before = NO_CHILDREN.plus(type_params)
+    let (before, after) = if kind == .Tuple { (before, NO_CHILDREN.plus(predicates)) } else { (before.plus(predicates), NO_CHILDREN) }
     item(mut b, node, head, flag(type_params, HAS_TYPE_PARAMS) | flag(predicates, HAS_WHERE), before, fields.from, after, last)
 }
 
 pub fn Builder.enum_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, predicates: Option<Id<Where>>, variants: Pending<Variant>, close: u32) -> Id<Item> {
-    item(mut b, .Enum, head, flag(type_params, HAS_TYPE_PARAMS) | flag(predicates, HAS_WHERE), and(and(FEW, type_params), predicates), variants.from, FEW, close)
+    item(mut b, .Enum, head, flag(type_params, HAS_TYPE_PARAMS) | flag(predicates, HAS_WHERE), NO_CHILDREN.plus(type_params).plus(predicates), variants.from, NO_CHILDREN, close)
 }
 
 pub fn Builder.trait_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, bounds: Option<Id<Bounds>>, predicates: Option<Id<Where>>, items: Pending<Item>, close: u32) -> Id<Item> {
-    let flags = flag(type_params, HAS_TYPE_PARAMS) | flag(bounds, HAS_MORE) | flag(predicates, HAS_WHERE)
-    item(mut b, .Trait, head, flags, and(and(and(FEW, type_params), bounds), predicates), items.from, FEW, close)
+    let flags = flag(type_params, HAS_TYPE_PARAMS) | flag(bounds, HAS_BOUNDS) | flag(predicates, HAS_WHERE)
+    item(mut b, .Trait, head, flags, NO_CHILDREN.plus(type_params).plus(bounds).plus(predicates), items.from, NO_CHILDREN, close)
 }
 
 /// `token` is the `impl`.
 pub fn Builder.impl_item(mut b: Builder, token: u32, type_params: Option<Id<TypeParams>>, of_trait: Option<Id<Path>>, ty: Id<Type>, predicates: Option<Id<Where>>, items: Pending<Item>, close: u32) -> Id<Item> {
-    let first = at(token) | flag(type_params, HAS_TYPE_PARAMS) | flag(of_trait, HAS_TYPE) | flag(predicates, HAS_WHERE)
-    let before = and(and(and(and(FEW, type_params), of_trait), Option<Id<Type>>.Some(ty)), predicates)
-    Id<Item> { raw: many(mut b, .Impl, token, [first, close], before, items.from, FEW) }
+    let first = starts_at(token) | flag(type_params, HAS_TYPE_PARAMS) | flag(of_trait, HAS_TRAIT) | flag(predicates, HAS_WHERE)
+    let before = NO_CHILDREN.plus(type_params).plus(of_trait).plus(Option<Id<Type>>.Some(ty)).plus(predicates)
+    Id<Item> { raw: many(mut b, .Impl, token, [first, close], before, items.from, NO_CHILDREN) }
 }
 
 /// `last` is the `;`. A `where` comes after the type.
 pub fn Builder.type_alias(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, bounds: Option<Id<Bounds>>, ty: Option<Id<Type>>, predicates: Option<Id<Where>>, last: u32) -> Id<Item> {
-    let flags = flag(type_params, HAS_TYPE_PARAMS) | flag(bounds, HAS_MORE) | flag(ty, HAS_TYPE) | flag(predicates, HAS_WHERE)
-    item(mut b, .TypeAlias, head, flags, and(and(and(and(FEW, type_params), bounds), ty), predicates), b.open<Node>().from, FEW, last)
+    let flags = flag(type_params, HAS_TYPE_PARAMS) | flag(bounds, HAS_BOUNDS) | flag(ty, HAS_TYPE) | flag(predicates, HAS_WHERE)
+    item(mut b, .TypeAlias, head, flags, NO_CHILDREN.plus(type_params).plus(bounds).plus(ty).plus(predicates), b.open<Node>().from, NO_CHILDREN, last)
 }
 
 /// `last` is the `;`.
 pub fn Builder.const_item(mut b: Builder, head: Head, ty: Option<Id<Type>>, value: Option<Id<Expr>>, last: u32) -> Id<Item> {
-    item(mut b, .Const, head, flag(ty, HAS_TYPE) | flag(value, HAS_MORE), and(and(FEW, ty), value), b.open<Node>().from, FEW, last)
+    item(mut b, .Const, head, flag(ty, HAS_TYPE) | flag(value, HAS_VALUE), NO_CHILDREN.plus(ty).plus(value), b.open<Node>().from, NO_CHILDREN, last)
 }
 
 /// `token` is the `use`, `first` is that or the `pub`, and `last` the `;`.
 pub fn Builder.use_item(mut b: Builder, first: u32, vis: Vis, token: u32, tree: Id<UseTree>, last: u32) -> Id<Item> {
-    Id<Item> { raw: more(mut b, .Use, token, [at(first) | vis_bits(vis), last], tree.raw) }
+    Id<Item> { raw: more(mut b, .Use, token, [starts_at(first) | vis_bits(vis), last], tree.raw) }
 }
 
 /// `token` is the new name.
@@ -594,20 +579,20 @@ pub fn Builder.use_glob(mut b: Builder, path: Option<Id<Path>>, token: u32) -> I
 
 pub fn Builder.use_group(mut b: Builder, path: Option<Id<Path>>, open: u32, trees: Pending<UseTree>, close: u32) -> Id<UseTree> {
     match path {
-        .Some(first) => Id<UseTree> { raw: many(mut b, .UseGroup, close, [], single(first.raw), trees.from, FEW) }
-        .None => Id<UseTree> { raw: many(mut b, .UseGroupAll, close, [at(open)], FEW, trees.from, FEW) }
+        .Some(first) => Id<UseTree> { raw: many(mut b, .UseGroup, close, [], single(first.raw), trees.from, NO_CHILDREN) }
+        .None => Id<UseTree> { raw: many(mut b, .UseGroupAll, close, [starts_at(open)], NO_CHILDREN, trees.from, NO_CHILDREN) }
     }
 }
 
 /// `first` is the token of the name, or the `pub`.
 pub fn Builder.field_def(mut b: Builder, first: u32, vis: Vis, token: u32, name: names.Name, ty: Id<Type>) -> Id<Field> {
     if vis == .Private { return Id<Field> { raw: one(mut b, .FieldDef, token, name.id, ty.raw) } }
-    Id<Field> { raw: more(mut b, .FieldDefVisible, token, [at(first) | vis_bits(vis), name.id], ty.raw) }
+    Id<Field> { raw: more(mut b, .FieldDefVisible, token, [starts_at(first) | vis_bits(vis), name.id], ty.raw) }
 }
 
 /// A field without a name, with a visibility. Without one, use `Id.as_field`.
 pub fn Builder.tuple_field_def(mut b: Builder, first: u32, vis: Vis, ty: Id<Type>) -> Id<Field> {
-    Id<Field> { raw: one(mut b, .TupleFieldVisible, first, at(first) | vis_bits(vis), ty.raw) }
+    Id<Field> { raw: one(mut b, .TupleFieldVisible, first, starts_at(first) | vis_bits(vis), ty.raw) }
 }
 
 /// A variant without fields.
@@ -616,7 +601,7 @@ pub fn Builder.variant(mut b: Builder, token: u32, name: names.Name) -> Id<Varia
 /// `first` is the token of the name.
 pub fn Builder.variant_with(mut b: Builder, first: u32, name: names.Name, kind: FieldsKind, fields: Pending<Field>, close: u32) -> Id<Variant> {
     assert kind != .Unit
-    Id<Variant> { raw: many(mut b, if kind == .Tuple { .VariantTuple } else { .VariantNamed }, close, [at(first), name.id], FEW, fields.from, FEW) }
+    Id<Variant> { raw: many(mut b, if kind == .Tuple { .VariantTuple } else { .VariantNamed }, close, [starts_at(first), name.id], NO_CHILDREN, fields.from, NO_CHILDREN) }
 }
 
 /// Puts attributes on something. Makes no node if there are none, so it can always be called.
@@ -626,15 +611,15 @@ pub fn Builder.with_attributes<T: HasAttributes>(mut b: Builder, attributes: Pen
         return id
     }
     let token = b.tree.token(id)
-    Id<T> { raw: many(mut b, .Attributed, token, [], FEW, attributes.from, single(id.raw)) }
+    Id<T> { raw: many(mut b, .Attributed, token, [], NO_CHILDREN, attributes.from, single(id.raw)) }
 }
 
 /// Consecutive `///` lines.
-pub fn Builder.doc(mut b: Builder, first: u32, last: u32) -> Id<Attribute> { Id<Attribute> { raw: push(mut b, .Doc, last, at(first)) } }
+pub fn Builder.doc(mut b: Builder, first: u32, last: u32) -> Id<Attribute> { Id<Attribute> { raw: push(mut b, .Doc, last, starts_at(first)) } }
 
 /// From the `#` to the `]`.
 pub fn Builder.attribute(mut b: Builder, first: u32, meta: Id<Meta>, close: u32) -> Id<Attribute> {
-    Id<Attribute> { raw: one(mut b, .Attribute, close, at(first), meta.raw) }
+    Id<Attribute> { raw: one(mut b, .Attribute, close, starts_at(first), meta.raw) }
 }
 
 pub fn Builder.meta_value(mut b: Builder, token: u32, name: names.Name, value: Id<Expr>) -> Id<Meta> {
@@ -643,5 +628,5 @@ pub fn Builder.meta_value(mut b: Builder, token: u32, name: names.Name, value: I
 
 /// `first` is the token of the name.
 pub fn Builder.meta_list(mut b: Builder, first: u32, name: names.Name, items: Pending<Meta>, close: u32) -> Id<Meta> {
-    Id<Meta> { raw: many(mut b, .MetaList, close, [at(first), name.id], FEW, items.from, FEW) }
+    Id<Meta> { raw: many(mut b, .MetaList, close, [starts_at(first), name.id], NO_CHILDREN, items.from, NO_CHILDREN) }
 }

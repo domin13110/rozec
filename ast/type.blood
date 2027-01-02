@@ -39,7 +39,7 @@ impl View for Type {
             .TypeTuple => .Tuple(children(tree, raw, node, 1))
             .TypeParen => .Paren(last)
             .TypeFn => .Fn { params: children(tree, raw, node, 1), result: .None }
-            .TypeFnResult => .Fn { params: part(children<Type>(tree, raw, node, 1), 0, 1), result: .Some(last) }
+            .TypeFnResult => .Fn { params: sublist(children<Type>(tree, raw, node, 1), 0, 1), result: .Some(last) }
             .TypeNamed => .Named { name: names.Name { id: node.data }, ty: last }
             .TypeRef => .Ref { is_mut: node.data & REF_MUT != 0, ty: last }
             .TypeImpl => .Impl(children(tree, raw, node, 0))
@@ -58,20 +58,20 @@ impl View for Type {
 }
 
 pub fn Builder.type_list(mut b: Builder, open: u32, item: Id<Type>, close: u32) -> Id<Type> {
-    Id<Type> { raw: one(mut b, .TypeList, close, at(open), item.raw) }
+    Id<Type> { raw: one(mut b, .TypeList, close, starts_at(open), item.raw) }
 }
 
 pub fn Builder.type_tuple(mut b: Builder, open: u32, items: Pending<Type>, close: u32) -> Id<Type> {
-    Id<Type> { raw: many(mut b, .TypeTuple, close, [at(open)], FEW, items.from, FEW) }
+    Id<Type> { raw: many(mut b, .TypeTuple, close, [starts_at(open)], NO_CHILDREN, items.from, NO_CHILDREN) }
 }
 
 pub fn Builder.type_paren(mut b: Builder, open: u32, ty: Id<Type>, close: u32) -> Id<Type> {
-    Id<Type> { raw: one(mut b, .TypeParen, close, at(open), ty.raw) }
+    Id<Type> { raw: one(mut b, .TypeParen, close, starts_at(open), ty.raw) }
 }
 
 /// `start` is the `fn` and `close` the `)`.
 pub fn Builder.type_fn(mut b: Builder, start: u32, params: Pending<Type>, close: u32, result: Option<Id<Type>>) -> Id<Type> {
-    Id<Type> { raw: many(mut b, if result is .None { .TypeFn } else { .TypeFnResult }, close, [at(start)], FEW, params.from, and(FEW, result)) }
+    Id<Type> { raw: many(mut b, if result is .None { .TypeFn } else { .TypeFnResult }, close, [starts_at(start)], NO_CHILDREN, params.from, NO_CHILDREN.plus(result)) }
 }
 
 pub fn Builder.type_named(mut b: Builder, token: u32, name: names.Name, ty: Id<Type>) -> Id<Type> {
@@ -83,7 +83,7 @@ pub fn Builder.type_ref(mut b: Builder, token: u32, start: Start, is_mut: bool, 
 }
 
 pub fn Builder.type_impl(mut b: Builder, token: u32, bounds: Pending<Path>) -> Id<Type> {
-    Id<Type> { raw: many(mut b, .TypeImpl, token, [], FEW, bounds.from, FEW) }
+    Id<Type> { raw: many(mut b, .TypeImpl, token, [], NO_CHILDREN, bounds.from, NO_CHILDREN) }
 }
 
 pub fn Builder.type_dyn(mut b: Builder, token: u32, bound: Id<Path>) -> Id<Type> { Id<Type> { raw: one(mut b, .TypeDyn, token, 0, bound.raw) } }

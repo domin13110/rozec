@@ -44,7 +44,7 @@ impl View for Path {
             .Scoped => .Scoped { base: Id<Path> { raw: last }, name: names.Name { id: node.data } }
             .Generic => {
                 let all = children<TypeArg>(tree, raw, node, 0)
-                .Generic { base: Id<Path> { raw: tree.at(all, 0).raw }, args: part(all, 1, 0) }
+                .Generic { base: Id<Path> { raw: tree.at(all, 0).raw }, args: sublist(all, 1, 0) }
             }
             .Qualified => .Qualified { ty: Id<Type> { raw: last }, as_trait: .None }
             .QualifiedAs => .Qualified { ty: Id<Type> { raw: extra(tree, node, 1) }, as_trait: .Some(Id<Path> { raw: last }) }
@@ -61,7 +61,7 @@ impl View for TypeArg {
             .ArgEquals => .Equals { name: Id<Path> { raw: node.data }, ty: Id<Type> { raw: raw - 1 } }
             .ArgBounds => {
                 let all = children<Path>(tree, raw, node, 0)
-                .Bounds { name: tree.at(all, 0), bounds: part(all, 1, 0) }
+                .Bounds { name: tree.at(all, 0), bounds: sublist(all, 1, 0) }
             }
             _ => .Type(Id<Type> { raw })
         }
@@ -97,11 +97,11 @@ pub fn Builder.scoped(mut b: Builder, base: Id<Path>, token: u32, name: names.Na
 
 /// `close` is the `>`, or a token that starts with the rest of it, such as `>>`.
 pub fn Builder.generic(mut b: Builder, base: Id<Path>, args: Pending<TypeArg>, close: u32) -> Id<Path> {
-    Id<Path> { raw: many(mut b, .Generic, close, [], single(base.raw), args.from, FEW) }
+    Id<Path> { raw: many(mut b, .Generic, close, [], single(base.raw), args.from, NO_CHILDREN) }
 }
 
 pub fn Builder.qualified(mut b: Builder, open: u32, start: Start, ty: Id<Type>, as_trait: Option<Id<Path>>, close: u32) -> Id<Path> {
-    let first = at(open) | half(start)
+    let first = starts_at(open) | half(start)
     match as_trait {
         .Some(path) => Id<Path> { raw: more(mut b, .QualifiedAs, close, [first, ty.raw], path.raw) }
         .None => Id<Path> { raw: one(mut b, .Qualified, close, first, ty.raw) }
@@ -114,5 +114,5 @@ pub fn Builder.arg_equals(mut b: Builder, name: Id<Path>, eq: u32, ty: Id<Type>)
 }
 
 pub fn Builder.arg_bounds(mut b: Builder, name: Id<Path>, colon: u32, bounds: Pending<Path>) -> Id<TypeArg> {
-    Id<TypeArg> { raw: many(mut b, .ArgBounds, colon, [], single(name.raw), bounds.from, FEW) }
+    Id<TypeArg> { raw: many(mut b, .ArgBounds, colon, [], single(name.raw), bounds.from, NO_CHILDREN) }
 }

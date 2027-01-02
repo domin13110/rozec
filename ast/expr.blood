@@ -161,20 +161,20 @@ impl View for Expr {
             .Paren => .Paren(last)
             .Struct | .StructRest => {
                 let all = children<Expr>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), rest: if kind == .Struct { .None } else { .Skip } }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: sublist(all, 1, 0), rest: if kind == .Struct { .None } else { .Skip } }
             }
             .StructBase => {
                 let all = children<Expr>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 1), rest: .Base(last) }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: sublist(all, 1, 1), rest: .Base(last) }
             }
             .Call | .Call1 => {
                 if kind == .Call1 { return .Call { callee: first, args: List<Expr> { len: 1, end: 0, last: .Some(last.raw) } } }
                 let all = children<Expr>(tree, raw, node, 0)
-                .Call { callee: tree.at(all, 0), args: part(all, 1, 0) }
+                .Call { callee: tree.at(all, 0), args: sublist(all, 1, 0) }
             }
             .MethodCall => {
                 let all = children<Expr>(tree, raw, node, 1)
-                .MethodCall { receiver: tree.at(all, 0), name: names.Name { id: word(tree, node, 0) }, type_args: empty(), args: part(all, 1, 0) }
+                .MethodCall { receiver: tree.at(all, 0), name: names.Name { id: word(tree, node, 0) }, type_args: empty(), args: sublist(all, 1, 0) }
             }
             .MethodCallGeneric => {
                 let all = children<Expr>(tree, raw, node, 0)
@@ -182,7 +182,7 @@ impl View for Expr {
                 let generic = tree.at(all, 1).raw
                 let name_and_args = children<TypeArg>(tree, generic, node_at(tree, generic), 0)
                 let name = names.Name { id: node_at(tree, tree.at(name_and_args, 0).raw).data }
-                .MethodCall { receiver: tree.at(all, 0), name, type_args: part(name_and_args, 1, 0), args: part(all, 2, 0) }
+                .MethodCall { receiver: tree.at(all, 0), name, type_args: sublist(name_and_args, 1, 0), args: sublist(all, 2, 0) }
             }
             .Field => .Field { base: last, name }
             .TupleField => .TupleField { base: last, index: node.data }
@@ -212,7 +212,7 @@ impl View for Expr {
             .Labeled => .Labeled { label: name, body: last }
             .Match => {
                 let all = children<Arm>(tree, raw, node, 1)
-                .Match { value: Id<Expr> { raw: tree.at(all, 0).raw }, arms: part(all, 1, 0) }
+                .Match { value: Id<Expr> { raw: tree.at(all, 0).raw }, arms: sublist(all, 1, 0) }
             }
             .Closure => {
                 let all = children<Param>(tree, raw, node, 1)
@@ -220,7 +220,7 @@ impl View for Expr {
                 let has_result = flags & CLOSURE_RESULT != 0
                 .Closure {
                     is_move: flags & CLOSURE_MOVE != 0
-                    params: part(all, 0, if has_result { 2 } else { 1 })
+                    params: sublist(all, 0, if has_result { 2 } else { 1 })
                     result: if has_result { .Some(Id<Type> { raw: tree.at(all, all.len - 2).raw }) } else { .None }
                     body: last
                 }
@@ -254,7 +254,7 @@ impl View for Block {
         let all = children<Stmt>(tree, raw, node_at(tree, raw), 1)
         if all.len > 0 {
             if shape_of(node_at(tree, raw - 1)).class is .Expr | .Path | .Block | .Type | .Error {
-                return Block { stmts: part(all, 0, 1), value: .Some(Id<Expr> { raw: raw - 1 }) }
+                return Block { stmts: sublist(all, 0, 1), value: .Some(Id<Expr> { raw: raw - 1 }) }
             }
         }
         Block { stmts: all, value: .None }
@@ -283,7 +283,7 @@ impl View for Hole {
         let format: Format = match kind_of(node) {
             .HoleDebug => .Debug
             .HolePretty => .PrettyDebug
-            .HoleFormat => .Other { first: node.data, last: node.head >> 8 }
+            .HoleFormat => .Other { first: node.data, last: token_of(node) }
             _ => return Hole { value: Id<Expr> { raw }, format: .Display }
         }
         Hole { value: Id<Expr> { raw: raw - 1 }, format }
@@ -303,7 +303,7 @@ pub fn Builder.underscore(mut b: Builder, token: u32) -> Id<Expr> { expr(push(mu
 
 /// `first` and `last` are the texts around the holes, the same token if there are none.
 pub fn Builder.template(mut b: Builder, first: u32, holes: Pending<Hole>, last: u32) -> Id<Expr> {
-    expr(many(mut b, .Template, last, [at(first)], FEW, holes.from, FEW))
+    expr(many(mut b, .Template, last, [starts_at(first)], NO_CHILDREN, holes.from, NO_CHILDREN))
 }
 
 /// A hole with a format. `last` is the last token before the `}`. Without one, use `Id.as_hole`.
@@ -318,23 +318,23 @@ pub fn Builder.hole(mut b: Builder, value: Id<Expr>, format: Format, last: u32) 
 }
 
 pub fn Builder.list(mut b: Builder, open: u32, items: Pending<Expr>, close: u32) -> Id<Expr> {
-    expr(many(mut b, .List, close, [at(open)], FEW, items.from, FEW))
+    expr(many(mut b, .List, close, [starts_at(open)], NO_CHILDREN, items.from, NO_CHILDREN))
 }
 
 pub fn Builder.repeat(mut b: Builder, open: u32, value: Id<Expr>, len: Id<Expr>, close: u32) -> Id<Expr> {
-    expr(more(mut b, .Repeat, close, [at(open), value.raw], len.raw))
+    expr(more(mut b, .Repeat, close, [starts_at(open), value.raw], len.raw))
 }
 
 pub fn Builder.tuple(mut b: Builder, open: u32, items: Pending<Expr>, close: u32) -> Id<Expr> {
-    expr(many(mut b, .Tuple, close, [at(open)], FEW, items.from, FEW))
+    expr(many(mut b, .Tuple, close, [starts_at(open)], NO_CHILDREN, items.from, NO_CHILDREN))
 }
 
 pub fn Builder.paren(mut b: Builder, open: u32, value: Id<Expr>, close: u32) -> Id<Expr> {
-    expr(one(mut b, .Paren, close, at(open), value.raw))
+    expr(one(mut b, .Paren, close, starts_at(open), value.raw))
 }
 
 pub fn Builder.struct_expr(mut b: Builder, path: Id<Path>, fields: Pending<FieldInit>, rest: StructRest, close: u32) -> Id<Expr> {
-    let (kind, after): (Kind, Few) = match rest { .None => (.Struct, FEW), .Base(value) => (.StructBase, single(value.raw)), .Skip => (.StructRest, FEW) }
+    let (kind, after): (Kind, Few) = match rest { .None => (.Struct, NO_CHILDREN), .Base(value) => (.StructBase, single(value.raw)), .Skip => (.StructRest, NO_CHILDREN) }
     expr(many(mut b, kind, close, [], single(path.raw), fields.from, after))
 }
 
@@ -353,18 +353,18 @@ pub fn Builder.call(mut b: Builder, callee: Id<Expr>, args: Pending<Expr>, close
         close_list(mut b, args.from)
         return expr(two(mut b, .Call1, close, callee.raw, arg))
     }
-    expr(many(mut b, .Call, close, [], single(callee.raw), args.from, FEW))
+    expr(many(mut b, .Call, close, [], single(callee.raw), args.from, NO_CHILDREN))
 }
 
 /// The name is two tokens after the receiver.
 pub fn Builder.method_call(mut b: Builder, receiver: Id<Expr>, name: names.Name, args: Pending<Expr>, close: u32) -> Id<Expr> {
-    expr(many(mut b, .MethodCall, close, [name.id], single(receiver.raw), args.from, FEW))
+    expr(many(mut b, .MethodCall, close, [name.id], single(receiver.raw), args.from, NO_CHILDREN))
 }
 
 /// `receiver.name::<T>(args)`. `name` is a `Builder.generic` around a `Builder.name`.
 pub fn Builder.method_call_generic(mut b: Builder, receiver: Id<Expr>, name: Id<Path>, args: Pending<Expr>, close: u32) -> Id<Expr> {
     assert kind_at(b.tree, name.raw) == .Generic
-    expr(many(mut b, .MethodCallGeneric, close, [], Few { raws: [receiver.raw, name.raw, 0, 0], len: 2 }, args.from, FEW))
+    expr(many(mut b, .MethodCallGeneric, close, [], Few { raws: [receiver.raw, name.raw, 0, 0], len: 2 }, args.from, NO_CHILDREN))
 }
 
 /// `token` is the one of the name.
@@ -383,11 +383,8 @@ pub fn Builder.unary(mut b: Builder, op: UnaryOp, token: u32, value: Id<Expr>) -
     expr(one(mut b, kind, token, 0, value.raw))
 }
 
-/// The flag of a `Ref` or `TypeRef`, next to `HALF`.
-priv const REF_MUT: u32 = 2
-
 @inline
-priv fn ref_word(token: u32, start: Start, is_mut: bool) -> u32 { at(token) | half(start) | (if is_mut { REF_MUT } else { 0 }) }
+priv fn ref_word(token: u32, start: Start, is_mut: bool) -> u32 { starts_at(token) | half(start) | (if is_mut { REF_MUT } else { 0 }) }
 
 pub fn Builder.reference(mut b: Builder, token: u32, start: Start, is_mut: bool, value: Id<Expr>) -> Id<Expr> {
     expr(one(mut b, .Ref, token, ref_word(token, start, is_mut), value.raw))
@@ -450,7 +447,7 @@ pub fn Builder.labeled(mut b: Builder, token: u32, label: names.Name, body: Id<E
 }
 
 pub fn Builder.match_expr(mut b: Builder, token: u32, value: Id<Expr>, arms: Pending<Arm>, close: u32) -> Id<Expr> {
-    expr(many(mut b, .Match, close, [at(token)], single(value.raw), arms.from, FEW))
+    expr(many(mut b, .Match, close, [starts_at(token)], single(value.raw), arms.from, NO_CHILDREN))
 }
 
 /// `token` is the `=>`.
@@ -461,18 +458,15 @@ pub fn Builder.arm(mut b: Builder, pat: Id<Pat>, guard: Option<Id<Expr>>, token:
     }
 }
 
-priv const CLOSURE_MOVE: u32 = 2
-priv const CLOSURE_RESULT: u32 = 4
-
 /// `token` is the `move` or the first `|`, which is `Half` in the second closure of `|a||b| a + b`.
 pub fn Builder.closure(mut b: Builder, token: u32, start: Start, is_move: bool, params: Pending<Param>, result: Option<Id<Type>>, body: Id<Expr>) -> Id<Expr> {
     let flags = half(start) | (if is_move { CLOSURE_MOVE } else { 0 }) | (if result is .Some(_) { CLOSURE_RESULT } else { 0 })
-    expr(many(mut b, .Closure, token, [at(token) | flags], FEW, params.from, and(and(FEW, result), Option<Id<Expr>>.Some(body))))
+    expr(many(mut b, .Closure, token, [starts_at(token) | flags], NO_CHILDREN, params.from, NO_CHILDREN.plus(result).plus(Option<Id<Expr>>.Some(body))))
 }
 
 /// The value is the last one of `stmts`, if that is an expression and not a `Builder.semi`.
 pub fn Builder.block(mut b: Builder, open: u32, stmts: Pending<Stmt>, close: u32) -> Id<Block> {
-    Id<Block> { raw: many(mut b, .Block, close, [at(open)], FEW, stmts.from, FEW) }
+    Id<Block> { raw: many(mut b, .Block, close, [starts_at(open)], NO_CHILDREN, stmts.from, NO_CHILDREN) }
 }
 
 pub fn Builder.break_expr(mut b: Builder, token: u32, label: Option<names.Name>, value: Option<Id<Expr>>) -> Id<Expr> {

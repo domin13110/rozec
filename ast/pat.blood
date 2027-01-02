@@ -48,15 +48,15 @@ impl View for Pat {
             .PatBindMutAt => .Bind { is_mut: true, name, sub: .Some(last) }
             .PatTupleStruct => {
                 let all = children<Pat>(tree, raw, node, 0)
-                .TupleStruct { path: Id<Path> { raw: tree.at(all, 0).raw }, items: part(all, 1, 0) }
+                .TupleStruct { path: Id<Path> { raw: tree.at(all, 0).raw }, items: sublist(all, 1, 0) }
             }
             .PatStruct => {
                 let all = children<PatField>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), has_rest: false }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: sublist(all, 1, 0), has_rest: false }
             }
             .PatStructRest => {
                 let all = children<PatField>(tree, raw, node, 0)
-                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: part(all, 1, 0), has_rest: true }
+                .Struct { path: Id<Path> { raw: tree.at(all, 0).raw }, fields: sublist(all, 1, 0), has_rest: true }
             }
             .PatTuple => .Tuple(children(tree, raw, node, 1))
             .PatList => .List(children(tree, raw, node, 1))
@@ -122,11 +122,11 @@ priv fn is_literal(tree: Tree, raw: u32) -> bool {
 priv fn is_bound(tree: Tree, raw: u32) -> bool { is_literal(tree, raw) || shape_of(node_at(tree, raw)).class == .Path }
 
 pub fn Builder.pat_tuple_struct(mut b: Builder, path: Id<Path>, items: Pending<Pat>, close: u32) -> Id<Pat> {
-    Id<Pat> { raw: many(mut b, .PatTupleStruct, close, [], single(path.raw), items.from, FEW) }
+    Id<Pat> { raw: many(mut b, .PatTupleStruct, close, [], single(path.raw), items.from, NO_CHILDREN) }
 }
 
 pub fn Builder.pat_struct(mut b: Builder, path: Id<Path>, fields: Pending<PatField>, has_rest: bool, close: u32) -> Id<Pat> {
-    Id<Pat> { raw: many(mut b, if has_rest { .PatStructRest } else { .PatStruct }, close, [], single(path.raw), fields.from, FEW) }
+    Id<Pat> { raw: many(mut b, if has_rest { .PatStructRest } else { .PatStruct }, close, [], single(path.raw), fields.from, NO_CHILDREN) }
 }
 
 /// `name` alone, or `mut name`
@@ -138,18 +138,18 @@ pub fn Builder.pat_field(mut b: Builder, token: u32, name: names.Name, pat: Id<P
 }
 
 pub fn Builder.pat_tuple(mut b: Builder, open: u32, items: Pending<Pat>, close: u32) -> Id<Pat> {
-    Id<Pat> { raw: many(mut b, .PatTuple, close, [at(open)], FEW, items.from, FEW) }
+    Id<Pat> { raw: many(mut b, .PatTuple, close, [starts_at(open)], NO_CHILDREN, items.from, NO_CHILDREN) }
 }
 
 pub fn Builder.pat_list(mut b: Builder, open: u32, items: Pending<Pat>, close: u32) -> Id<Pat> {
-    Id<Pat> { raw: many(mut b, .PatList, close, [at(open)], FEW, items.from, FEW) }
+    Id<Pat> { raw: many(mut b, .PatList, close, [starts_at(open)], NO_CHILDREN, items.from, NO_CHILDREN) }
 }
 
 /// `token` is the first `|` between two patterns.
 pub fn Builder.pat_or(mut b: Builder, token: u32, items: Pending<Pat>) -> Id<Pat> {
-    Id<Pat> { raw: many(mut b, .PatOr, token, [], FEW, items.from, FEW) }
+    Id<Pat> { raw: many(mut b, .PatOr, token, [], NO_CHILDREN, items.from, NO_CHILDREN) }
 }
 
 pub fn Builder.pat_paren(mut b: Builder, open: u32, pat: Id<Pat>, close: u32) -> Id<Pat> {
-    Id<Pat> { raw: one(mut b, .PatParen, close, at(open), pat.raw) }
+    Id<Pat> { raw: one(mut b, .PatParen, close, starts_at(open), pat.raw) }
 }

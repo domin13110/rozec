@@ -1706,7 +1706,7 @@ test "every kind of node is made and read" {
     let seen: [bool; 256] = [false; 256]
     for seed in 0..400 {
         let (tree, _, _) = random_tree(seed, 3)
-        for id in tree.all() { seen[(tree.nodes[id.index()].head & 0xFF).to_u64()] = true }
+        for id in tree.all() { seen[std.arena.Ordinal.index(kind_of(tree.nodes[id.index()]))] = true }
     }
     let missing: Vec<u64> = []
     for i in 0..KINDS { if !seen[i] { missing.push(i) } }

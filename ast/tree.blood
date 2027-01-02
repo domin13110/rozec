@@ -2,11 +2,11 @@
 ///
 /// A node is 8 bytes: what it is, its main token, and one number. Nodes are in postorder: the children of
 /// a node come before it, in source order, and the last one is right before it, so that child needs no
-/// link. What doesn't fit in one number is in `extra`. `Shape` in kind.blood has the details.
+/// link. What doesn't fit in one number is in `extra`. `Shape` in kind.blood has the details, and layout.blood the bits.
 ///
 /// Rows of different lengths, with `extra` inside them, would take 16% less memory. But then an id isn't the number
 /// of a node, so a table with a type for each node has holes and takes twice as much, and going through
-/// all nodes is over 10 times slower. Separate arrays for kinds, tokens and two numbers take 50% more.
+/// all nodes is over 10 times slower.
 ///
 /// **Reading.** An `Id<Expr>` is the place of an expression, and `tree.get(id)` gives an `Expr`: an enum to
 /// match on, with its fields by name. The same goes for `Pat`, `Type`, `Stmt`, `Item` and the others, so an
@@ -51,13 +51,6 @@ pub struct List<T> {
     priv last: Option<u32>
 }
 
-@derive(Copy)
-priv struct Row {
-    /// The kind in the lowest 8 bits, then the main token.
-    head: u32
-    data: u32
-}
-
 pub struct Tree {
     priv nodes: Vec<Row>
     priv extra: Vec<u32>
@@ -80,18 +73,13 @@ pub fn Tree.len(tree: Tree) -> u64 { tree.nodes.len() }
 pub fn Tree.heap(tree: Tree) -> u64 { tree.nodes.cap() * std.mem.size_of<Row>() + tree.extra.cap() * std.mem.size_of<u32>() }
 
 /// The main token of a node, the best one to point at: the operator, the name, the keyword, or the
-/// closing bracket of anything that is called, indexed or listed. An item with attributes has that of the item.
+/// closing bracket of anything that is called, indexed or listed, also of a `match` and a block. An item with attributes
+/// has that of the item.
 @inline
-pub fn Tree.token<T>(tree: Tree, id: Id<T>) -> u32 { tree.nodes[id.raw.to_u64()].head >> 8 }
+pub fn Tree.token<T>(tree: Tree, id: Id<T>) -> u32 { token_of(node_at(tree, id.raw)) }
 
 @inline
 priv fn node_at(tree: Tree, raw: u32) -> Row { tree.nodes[raw.to_u64()] }
-
-@inline
-priv fn kind_of(node: Row) -> Kind { std.arena.Ordinal.of((node.head & 0xFF).to_u64()) }
-
-@inline
-priv fn shape_of(node: Row) -> Shape { SHAPES[(node.head & 0xFF).to_u64()] }
 
 /// `extra[node.data + i]`: a word, or after those a link to a child, of a node that isn't a list.
 @inline
@@ -101,7 +89,8 @@ priv fn extra(tree: Tree, node: Row, i: u32) -> u32 { tree.extra[(node.data + i)
 @inline
 priv fn word(tree: Tree, node: Row, i: u32) -> u32 { extra(tree, node, i + 1) }
 
-/// All children of a node that is a list with so many `words`.
+/// All children of a node that is a list with so many `words`. That has to be what its `Shape` says: looking it up here makes
+/// reading 2 to 6% slower.
 @inline
 priv fn children<T>(tree: Tree, raw: u32, node: Row, words: u32) -> List<T> {
     let len = extra(tree, node, 0)
@@ -110,7 +99,7 @@ priv fn children<T>(tree: Tree, raw: u32, node: Row, words: u32) -> List<T> {
 
 /// Without the first `start` and the last `end`.
 @inline
-priv fn part<T, U>(list: List<T>, start: u32, end: u32) -> List<U> {
+priv fn sublist<T, U>(list: List<T>, start: u32, end: u32) -> List<U> {
     List<U> { len: list.len - start - end, end: list.end - start, last: if end == 0 { list.last } else { .None } }
 }
 

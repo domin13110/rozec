@@ -130,7 +130,7 @@ pub fn Builder.so_far(b: view Builder) -> view Tree { b.tree }
 
 /// The tree of the file, when all of it is built.
 pub fn Builder.finish(move b: Builder, stmts: Pending<Stmt>, eof: u32) -> Tree {
-    let _ = many(mut b, .File, eof, [], FEW, stmts.from, FEW)
+    let _ = many(mut b, .File, eof, [], NO_CHILDREN, stmts.from, NO_CHILDREN)
     assert b.open.is_empty()
     assert b.tree.nodes.len() <= std.u32.MAX.to_u64() && b.tree.extra.len() <= std.u32.MAX.to_u64()
     let Tree { nodes, extra } = move b.tree
@@ -162,7 +162,7 @@ pub fn Builder.error<T: CanFail>(mut b: Builder, mark: Mark, first: u32, last: u
     close_since(mut b, mark)
     let place = b.tree.extra.len()
     b.tree.extra.push(0)
-    b.tree.extra.push(at(first))
+    b.tree.extra.push(starts_at(first))
     // The last node has no parent yet. The one before everything inside it hasn't either, and so on.
     let end = b.tree.nodes.len().to_u32()
     let count: u32 = 0
@@ -218,41 +218,16 @@ pub fn Id.as_param(id: Id<Pat>) -> Id<Param> { Id<Param> { raw: id.raw } }
 pub fn Id.as_hole(id: Id<Expr>) -> Id<Hole> { Id<Hole> { raw: id.raw } }
 
 @inline
-priv fn fits(token: u32) -> bool { token.to_u64() < MAX_TOKENS }
-
-@inline
 priv fn kind_at(tree: Tree, raw: u32) -> Kind { kind_of(node_at(tree, raw)) }
 
 /// Whether nothing was made after this node, so that its parent needs no link to it.
 @inline
 priv fn is_last(b: Builder, raw: u32) -> bool { raw.to_u64() + 1 == b.tree.nodes.len() }
 
-/// A first word that holds the token where a node starts. The low 8 bits are for flags, of which `HALF` means the same in all.
-@inline
-priv fn at(first: u32) -> u32 {
-    assert fits(first)
-    first << 8
-}
-
-/// How much of its first token a node takes.
-@derive(Copy, Eq)
-pub enum Start {
-    Whole
-    /// Only the second byte, as the grammar split the token: the second `&` of a `&&`, `|` of a `||` or `<` of a `<<`.
-    Half
-}
-
-/// The flag of a first word for `Start.Half`.
-priv const HALF: u32 = 1
-
-@inline
-priv fn half(start: Start) -> u32 { if start == .Half { HALF } else { 0 } }
-
 @inline
 priv fn push(mut b: Builder, kind: Kind, token: u32, data: u32) -> u32 {
-    assert fits(token)
     let raw = b.tree.nodes.len().to_u32()
-    b.tree.nodes.push(Row { head: (token << 8) | std.arena.Ordinal.index(kind).to_u32(), data })
+    b.tree.nodes.push(row(kind, token, data))
     raw
 }
 
@@ -282,13 +257,13 @@ priv struct Few {
     len: u32
 }
 
-priv const FEW: Few = Few { raws: [0; 4], len: 0 }
+priv const NO_CHILDREN: Few = Few { raws: [0; 4], len: 0 }
 
 @inline
 priv fn single(raw: u32) -> Few { Few { raws: [raw, 0, 0, 0], len: 1 } }
 
 @inline
-priv fn and<T>(few: Few, id: Option<Id<T>>) -> Few {
+pub fn Few.plus<T>(few: Few, id: Option<Id<T>>) -> Few {
     let all = few
     if id is .Some(there) {
         all.raws[all.len.to_u64()] = there.raw
@@ -306,21 +281,36 @@ priv fn many(mut b: Builder, kind: Kind, token: u32, words: [u32], before: Few, 
     let place = b.tree.extra.len().to_u32()
     b.tree.extra.push(len)
     for x in words { b.tree.extra.push(x) }
-    let (x, y, z) = (before.len.to_u64(), b.open.len(), after.len.to_u64())
+    // How much of each part is still to be linked, from the end.
+    let before_left = before.len.to_u64()
+    let open_end = b.open.len()
+    let after_left = after.len.to_u64()
     if len > 0 {
         // The last child needs no link.
-        let last = if z > 0 { z -= 1
-            after.raws[z] } else if y > start { y -= 1
-            b.open[y] } else { x -= 1
-            before.raws[x] }
+        let last = if after_left > 0 {
+            after_left -= 1
+            after.raws[after_left]
+        } else if open_end > start {
+            open_end -= 1
+            b.open[open_end]
+        } else {
+            before_left -= 1
+            before.raws[before_left]
+        }
         assert is_last(b, last)
     }
-    while z > 0 { z -= 1
-        b.tree.extra.push(after.raws[z]) }
-    while y > start { y -= 1
-        b.tree.extra.push(b.open[y]) }
-    while x > 0 { x -= 1
-        b.tree.extra.push(before.raws[x]) }
+    while after_left > 0 {
+        after_left -= 1
+        b.tree.extra.push(after.raws[after_left])
+    }
+    while open_end > start {
+        open_end -= 1
+        b.tree.extra.push(b.open[open_end])
+    }
+    while before_left > 0 {
+        before_left -= 1
+        b.tree.extra.push(before.raws[before_left])
+    }
     close_list(mut b, from)
     push(mut b, kind, token, place)
 }

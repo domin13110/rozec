@@ -1,0 +1,102 @@
+/// How a node is packed. Only this file knows which bits are what.
+///
+/// A `Row` is 8 bytes: `head` has the kind in its low 8 bits and the main token in the other 24, and what `data` means depends on
+/// the kind, see `Shape`. With a field for each, a row would be 12 bytes, 3 of them unused: the tree takes 35 to 38% more memory then, and
+/// reading it is 2 to 13% faster. If passes over the tree ever become the slow part, try that first.
+///
+/// A *first word* has the token where the node starts in its upper 24 bits, and 8 flags below:
+///
+/// | | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+/// |---|---|---|---|---|---|---|---|---|
+/// | `Ref`, `TypeRef` | `HALF` | `REF_MUT` | | | | | | |
+/// | `Closure` | `HALF` | `CLOSURE_MOVE` | `CLOSURE_RESULT` | | | | | |
+/// | `Generic` | `HALF` | | | | | | | |
+/// | `ParamSelf` | | `Receiver` | `Receiver` | | | | | |
+/// | Visible fields and `let`, `Use` | | `Vis` | `Vis` | `Vis` | | | | |
+/// | Items | | `Vis` | `Vis` | `Vis` | `HAS_TYPE_PARAMS` | `HAS_WHERE` | `HAS_RESULT`, `HAS_TRAIT` or `HAS_TYPE` | `HAS_BOUNDS` or `HAS_VALUE` |
+///
+/// The others that have one use no flags.
+namespace ast
+
+@derive(Copy)
+priv struct Row {
+    /// Read it with `kind_of` and `token_of`.
+    head: u32
+    data: u32
+}
+
+@inline
+priv fn row(kind: Kind, token: u32, data: u32) -> Row { Row { head: starts_at(token) | std.arena.Ordinal.index(kind).to_u32(), data } }
+
+@inline
+priv fn kind_of(node: Row) -> Kind { std.arena.Ordinal.of((node.head & 0xFF).to_u64()) }
+
+/// The main token.
+@inline
+priv fn token_of(node: Row) -> u32 { node.head >> 8 }
+
+@inline
+priv fn shape_of(node: Row) -> Shape { SHAPES[(node.head & 0xFF).to_u64()] }
+
+@inline
+priv fn fits(token: u32) -> bool { token.to_u64() < MAX_TOKENS }
+
+/// A first word without flags.
+@inline
+priv fn starts_at(token: u32) -> u32 {
+    assert fits(token)
+    token << 8
+}
+
+/// The token where the node with this first word starts.
+@inline
+priv fn first_token(word: u32) -> u32 { word >> 8 }
+
+/// How much of its first token a node takes.
+@derive(Copy, Eq)
+pub enum Start {
+    Whole
+    /// Only the second byte, as the grammar split the token: the second `&` of a `&&`, `|` of a `||` or `<` of a `<<`.
+    Half
+}
+
+/// `Start.Half`. Means the same in every first word, so `span` can read it without looking at the kind.
+priv const HALF: u32 = 1
+
+@inline
+priv fn half(start: Start) -> u32 { if start == .Half { HALF } else { 0 } }
+
+priv const REF_MUT: u32 = 2
+
+priv const CLOSURE_MOVE: u32 = 2
+priv const CLOSURE_RESULT: u32 = 4
+
+// What is there of the optional parts of an item. There are more of them than bits, but no item has two that share one.
+priv const HAS_TYPE_PARAMS: u32 = 16
+priv const HAS_WHERE: u32 = 32
+/// Of a function.
+priv const HAS_RESULT: u32 = 64
+/// Of an `impl`.
+priv const HAS_TRAIT: u32 = 64
+/// Of a `const` or an alias.
+priv const HAS_TYPE: u32 = 64
+/// Of a trait or an alias.
+priv const HAS_BOUNDS: u32 = 128
+/// Of a `const`.
+priv const HAS_VALUE: u32 = 128
+
+/// The flag `bit`, if `part` is there.
+@inline
+priv fn flag<T>(part: Option<T>, bit: u32) -> u32 { if part is .None { 0 } else { bit } }
+
+@inline
+priv fn vis_of(word: u32) -> Vis { std.arena.Ordinal.of(((word >> 1) & 7).to_u64()) }
+
+@inline
+priv fn vis_bits(vis: Vis) -> u32 { std.arena.Ordinal.index(vis).to_u32() << 1 }
+
+@inline
+priv fn receiver_of(word: u32) -> Receiver { std.arena.Ordinal.of(((word >> 1) & 3).to_u64()) }
+
+@inline
+priv fn receiver_bits(receiver: Receiver) -> u32 { std.arena.Ordinal.index(receiver).to_u32() << 1 }

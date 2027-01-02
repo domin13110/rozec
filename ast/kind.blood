@@ -1,7 +1,7 @@
 /// What a node is, and the one table that says how each kind is stored.
 namespace ast
 
-/// Kinds of the same class are next to each other. Operators are in the order of `BinaryOp`.
+/// Only the order of the operators matters: it is that of `BinaryOp`, as `op_after` and `kind_after` count from the first.
 ///
 /// Nobody outside this namespace sees a kind: `Tree.get` turns a node into an enum with its fields.
 @derive(Copy, Eq, std.arena.Ordinal)
@@ -198,7 +198,7 @@ priv enum Kind {
 @derive(Copy, Eq)
 priv enum Class { Path, TypeArg, Expr, Hole, FieldInit, Arm, Block, Pat, PatField, Type, Stmt, Item, UseTree, Param, TypeParam, Predicate, Field, Variant, Attribute, Meta, File, Error, Group }
 
-/// Where a node starts: at its main token, the one before, its first child, or the token in its first word, see `at`.
+/// Where a node starts: at its main token, the one before, its first child, or the token in its first word, see layout.blood.
 @derive(Copy, Eq)
 priv enum First { Token, Before, Child, Word }
 
