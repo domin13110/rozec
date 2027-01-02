@@ -1,0 +1,377 @@
+/// Every error, with its exact place, and how parsing goes on after it.
+namespace parser
+
+/// Checks that `src` has exactly one error, which is this one, at these tokens.
+priv fn has_one(src: str, code: Error.Code, first: u32, last: u32) fails { ast.TooManyTokens } {
+    let s = read(src)?
+    assert sound(s)
+    assert s.parsed.errors == [Error { first, last, code }]
+}
+
+/// The codes of all errors in order.
+priv fn codes(src: str) -> Vec<Error.Code> fails { ast.TooManyTokens } {
+    let found: Vec<Error.Code> = []
+    for error in read(src)?.parsed.errors { found.push(error.code) }
+    found
+}
+
+test "what is missing" {
+    let cases: Vec<(str, Error.Code, u32, u32)> = [
+        ("let a = ;", .ExpectedExpr, 3, 3), ("a + ;", .ExpectedExpr, 2, 2), ("f(, a);", .ExpectedExpr, 2, 2), ("if {}", .ExpectedExpr, 1, 1), ("while {} a;", .ExpectedExpr, 1, 1),
+        ("if {} else {}", .ExpectedExpr, 1, 1), ("for a in {}", .ExpectedBlock, 5, 5), ("a[];", .ExpectedExpr, 2, 2), ("=> a;", .ExpectedExpr, 0, 0), ("move a;", .ExpectedExpr, 1, 1),
+        ("`{}`;", .ExpectedExpr, 1, 1), ("else {}", .ExpectedExpr, 0, 0), ("#[a = b] fn c() {}", .ExpectedExpr, 4, 4), ("let a = dyn B;", .ExpectedExpr, 3, 3), ("let a = mut b;", .ExpectedExpr, 3, 3),
+        ("let a: = b;", .ExpectedType, 3, 3), ("let a: [] = b;", .ExpectedType, 4, 4), ("fn a() -> {}", .ExpectedType, 5, 5), ("let a: dyn;", .ExpectedType, 4, 4), ("let a: \"b\";", .ExpectedType, 3, 3),
+        ("impl {}", .ExpectedType, 1, 1), ("fn a(b: impl) {}", .ExpectedType, 6, 6), ("fn a<T: B + <c>::d>() {}", .ExpectedComma, 7, 7), ("let a: dyn <b>::c;", .ExpectedType, 4, 4),
+        ("let = a;", .ExpectedPattern, 1, 1), ("for in a {}", .ExpectedPattern, 1, 1), ("match a { => b }", .ExpectedPattern, 3, 3), ("let (a, +) = b;", .ExpectedPattern, 4, 4),
+        ("let -a = b;", .ExpectedPattern, 2, 2), ("match a { b | => c }", .ExpectedPattern, 5, 5),
+        ("fn () {}", .ExpectedName, 1, 1), ("struct {}", .ExpectedName, 1, 1), ("a.;", .ExpectedName, 2, 2), ("a::;", .ExpectedName, 2, 2), ("a.0x1;", .ExpectedName, 2, 2), ("a.1_0;", .ExpectedName, 2, 2),
+        ("a.99999999999;", .ExpectedName, 2, 2), ("let mut (a, b) = c;", .ExpectedName, 2, 2), ("use ;", .ExpectedName, 1, 1), ("use a::;", .ExpectedName, 3, 3), ("use a as ;", .ExpectedName, 3, 3),
+        ("A { 1: a };", .ExpectedName, 2, 2), ("struct A { { b: c }", .ExpectedName, 3, 3), ("impl A { { fn b() {} }", .ExpectedName, 3, 3), ("<a>;", .ExpectedName, 3, 3), ("a.b::c();", .ExpectedName, 4, 4),
+        ("let a: <b as c>;", .ExpectedName, 8, 8), ("#[] fn a() {}", .ExpectedName, 2, 2),
+        ("pub a;", .ExpectedItem, 1, 1), ("pub;", .ExpectedItem, 1, 1), ("impl A { a }", .ExpectedItem, 3, 3), ("trait A { struct B; }", .ExpectedItem, 3, 3), ("impl A { ; fn b() {} }", .ExpectedItem, 3, 3),
+        ("impl [a] for B {}", .ExpectedTrait, 1, 3), ("impl <[a]>::b for C {}", .ExpectedTrait, 1, 7),
+        ("if a b;", .ExpectedBlock, 2, 2), ("loop a;", .ExpectedBlock, 1, 1), ("struct A = b;", .ExpectedBlock, 2, 2), ("match a;", .ExpectedBlock, 2, 2), ("if a {} else b;", .ExpectedBlock, 5, 5),
+        ("fn a() b;", .ExpectedBlock, 4, 4), ("enum A;", .ExpectedBlock, 2, 2), ("trait A;", .ExpectedBlock, 2, 2), ("impl A;", .ExpectedBlock, 2, 2), ("|| -> a b;", .ExpectedBlock, 3, 3),
+        ("fn a {}", .ExpectedOpenParen, 2, 2), ("a.b::<c>;", .ExpectedOpenParen, 7, 7), ("let a: fn -> b;", .ExpectedOpenParen, 4, 4),
+        ("a b;", .ExpectedSemi, 1, 1), ("let a = b c;", .ExpectedSemi, 4, 4), ("let a = b\nlet c = d;", .ExpectedSemi, 4, 4), ("a\nb;", .ExpectedSemi, 1, 1), ("{ let a = b }", .ExpectedSemi, 5, 5),
+        ("use a\nfn b() {}", .ExpectedSemi, 2, 2), ("const A: b = c\nlet d;", .ExpectedSemi, 6, 6), ("let a = b", .ExpectedSemi, 4, 4), ("return\na b;", .ExpectedSemi, 2, 2), ("a..b..c;", .ExpectedSemi, 3, 3),
+        ("f(a b);", .ExpectedComma, 3, 3), ("[a b];", .ExpectedComma, 2, 2), ("struct A { b: c\n d: e }", .ExpectedComma, 6, 6), ("match a { b => c\n d => e }", .ExpectedComma, 6, 6),
+        ("let a: b<c d>;", .ExpectedComma, 6, 6), ("fn a<T: B(c)>() {}", .ExpectedComma, 6, 6), ("|a b| c;", .ExpectedComma, 2, 2), ("use a::{b c};", .ExpectedComma, 5, 5), ("enum A { B C }", .ExpectedComma, 4, 4), ("fn a(b: c = 1) {}", .ExpectedComma, 6, 6),
+        ("struct A { b c }", .ExpectedColon, 4, 4), ("A { a = 1 };", .ExpectedColon, 3, 3), ("fn a(b c) {}", .ExpectedColon, 4, 4), ("'a loop {}", .ExpectedColon, 1, 1), ("fn a() where b {}", .ExpectedColon, 6, 6),
+        ("const A 1;", .ExpectedColon, 2, 2),
+        ("let a b;", .ExpectedEq, 2, 2), ("let a += b;", .ExpectedEq, 2, 2), ("if let a {}", .ExpectedEq, 5, 5), ("if let a == b {}", .ExpectedEq, 3, 3), ("let a: b c;", .ExpectedEq, 4, 4), ("let a: b<c><d>;", .ExpectedEq, 7, 7), ("let a: b(c);", .ExpectedEq, 4, 4), ("let a: b::c(d);", .ExpectedEq, 6, 6), ("a::<b>::<c>;", .ExpectedName, 6, 6),
+        ("for a b {}", .ExpectedIn, 2, 2), ("for i = 1 {}", .ExpectedIn, 2, 2),
+        ("fn a(): b {}", .ExpectedArrow, 4, 4), ("fn a() => b {}", .ExpectedArrow, 4, 4),
+        ("match a { b -> c }", .ExpectedFatArrow, 4, 4), ("match a { b = c }", .ExpectedFatArrow, 4, 4), ("match a { b => c, d: e }", .ExpectedFatArrow, 8, 8), ("match a { B c) => d, e => f }", .ExpectedFatArrow, 4, 4), ("match a { b { c } }", .ExpectedFatArrow, 7, 7),
+        ("'a: b;", .ExpectedLoop, 2, 2), ("'a: if b {}", .ExpectedLoop, 2, 2),
+        ("`{a b}`;", .ExpectedHoleEnd, 2, 2), ("`{a, b} c`;", .ExpectedHoleEnd, 2, 2),
+    ]
+    for (src, code, first, last) in cases { has_one(src, code, first, last)? }
+}
+
+test "everything that can start a value" {
+    for value in ["a", "1", "2.5", "\"a\"", "true", "false", "``", "`{a}`", "self", "Self::a", "super::a", "crate::a", "(a)", "[a]", "{ a }", "-a", "!a", "*a", "&a", "&&a", "|a| b", "|| a", "move || a", "..", "..=a",
+        "<a>::b", "<<a>::b>::c", "'a: {}", "if a {}", "while a {}", "loop {}", "for a in b {}", "match a {}", "return", "break", "continue"] {
+        for before in ["return ", "break ", "break 'a ", "a.. ", ".. ", "f(", "let b = ", "b = ", "b + ", "|b| ", "b => "] {
+            let src = if before is "f(" { "f($value);" } else if before is "b => " { "match c { b => $value }" } else { "$before$value;" }
+            // Here it is the label of the `break`, as in Rust.
+            if src is "break 'a: {};" { continue }
+            assert is_valid(src)
+            assert !shape(src)?.contains("error")
+        }
+    }
+    for src in ["return await a;", "return async { a };", "return unsafe { a };", "return yield;", "return let a = b;", "return ::a;"] { assert read(src)?.parsed.errors.len() == 1 }
+    // What can't start one isn't taken.
+    for after in ["?", ".a", "", " + a", " == a"] { assert shape("return$after")?.contains("(return)") }
+}
+
+test "brackets that don't match" {
+    let cases: Vec<(str, Error.Code, u32, u32)> = [
+        // From the bracket to where it should have been closed.
+        ("f(a;", .Unclosed, 1, 3), ("f(a, [b, c);", .Unclosed, 4, 8), ("(a", .Unclosed, 0, 2), ("a[b;", .Unclosed, 1, 3), ("let a: b<c = d;", .Unclosed, 4, 8), ("{ a;", .Unclosed, 0, 3),
+        ("fn a() { if b { c; }", .Unclosed, 4, 11), ("f(a\nlet b = c;", .Unclosed, 1, 3), ("match a { b => c", .Unclosed, 2, 6), ("let (a = b;", .Unclosed, 1, 3), ("A { a: 1;", .Unclosed, 1, 5),
+        ("match a { B(c => d }", .Unclosed, 4, 6), ("|a; b", .Unclosed, 0, 2), ("`{(a}`;", .Unclosed, 1, 3), ("a!(b;", .Macro, 0, 1),
+        ("}", .UnexpectedClose, 0, 0), ("a; ) b;", .UnexpectedClose, 2, 2), ("fn a() {} } fn b() {}", .UnexpectedClose, 6, 6), ("a);", .ExpectedSemi, 1, 1), ("f(a));", .ExpectedSemi, 4, 4),
+        // Something that is further to the left than what is inside.
+        ("impl A {\n    fn b() {}\n\nlet c = d;", .Unclosed, 2, 9), ("struct A {\n    b: c,\n\nfn d() {}", .Unclosed, 2, 7), ("enum A {\n    B,\nstruct C;", .Unclosed, 2, 5),
+        ("match a {\n    b => c,\nlet d = e;", .Unclosed, 2, 7), ("impl A {\n    fn b() {}\n\nlet c = d;\nfn e(self) {}", .Unclosed, 2, 9),
+        ("impl A { fn b() {\n fn c(self) {} }", .Unclosed, 2, 16),
+        // The `{` is missing, but not what belongs inside.
+        ("fn a()\n    b();\n}\nc();", .ExpectedBlock, 4, 4), ("impl A\n    fn b(&self) {}\n}", .ExpectedBlock, 2, 2), ("struct A\n    b: c,\n}", .ExpectedBlock, 2, 2), ("fn a() b(); }", .ExpectedBlock, 4, 4),
+    ]
+    for (src, code, first, last) in cases {
+        if code == .Macro {
+            assert codes(src)? == [.Macro, .Unclosed]
+            continue
+        }
+        has_one(src, code, first, last)?
+    }
+}
+
+test "against the rules of Rust" {
+    let cases: Vec<(str, Error.Code, u32, u32)> = [
+        ("a < b < c;", .ComparisonChain, 1, 3), ("a == b != c;", .ComparisonChain, 1, 3), ("let a = Stack<str>::new();", .ComparisonChain, 4, 6),
+        ("a..=;", .InclusiveRangeEnd, 1, 1), ("..=;", .InclusiveRangeEnd, 0, 0), ("match a { 1..= => b }", .InclusiveRangeEnd, 4, 4), ("match a { ..= => b }", .InclusiveRangeEnd, 3, 3),
+        ("if a == B { c: 1 } {}", .StructInCondition, 3, 4), ("match A { b, c } { _ => d }", .StructInCondition, 1, 2), ("while A { b: c }.d() {}", .StructInCondition, 1, 2),
+        ("let a = let b = c;", .LetPlace, 3, 3), ("if (let a = b) {}", .LetPlace, 2, 2), ("if let a = b || c {}", .LetPlace, 5, 5), ("if a || let b = c {}", .LetPlace, 3, 3), ("if !let a = b {}", .LetPlace, 2, 2),
+        ("if a && let b = c || d {}", .LetPlace, 7, 7), ("f(let a = b);", .LetPlace, 2, 2), ("if let a = b && (c || let d = e) {}", .LetPlace, 9, 9),
+        ("let a = b && c else { d };", .LetElseValue, 3, 5), ("let a = if b { c } else { d } else { e };", .LetElseValue, 3, 11), ("let a = B { c } else { d };", .LetElseValue, 3, 6),
+        ("let a = _;", .SkipPlace, 3, 3), ("f(_, _);", .SkipPlace, 2, 2), ("let a = B { .. };", .SkipPlace, 5, 5), ("_ += a;", .SkipPlace, 0, 0), ("a = _;", .SkipPlace, 2, 2), ("(a, _);", .SkipPlace, 3, 3),
+        ("const A: b = _;", .SkipPlace, 5, 5), ("impl A { const B: c = _; }", .SkipPlace, 8, 8),
+        ("let a | b = c;", .OrPlace, 1, 3), ("let | a = b;", .OrPlace, 1, 2), ("fn a(b | c: d) {}", .OrPlace, 3, 5),
+        ("let .. = a;", .RestPlace, 1, 1), ("let (a, .., ..) = b;", .RestPlace, 6, 6), ("let [.., a, ..] = b;", .RestPlace, 6, 6), ("match a { .. => b }", .RestPlace, 3, 3), ("for .. in a {}", .RestPlace, 1, 1), ("if let .. = a {}", .RestPlace, 2, 2), ("|..| a;", .RestPlace, 1, 1),
+        ("let A { b: .. } = c;", .RestPlace, 5, 5), ("let [a | ..] = b;", .RestPlace, 4, 4), ("let (.., ..) = a;", .RestPlace, 4, 4),
+        ("let Some(.., ..) = a;", .RestPlace, 5, 5),
+        ("fn a(self) {}", .SelfPlace, 3, 3), ("fn a(&mut self) {}", .SelfPlace, 5, 5), ("impl A { fn b(c: d, &self) {} }", .SelfPlace, 11, 11),
+        ("trait A { pub fn b(); }", .PubPlace, 3, 3), ("impl A for B { pub(crate) fn c() {} }", .PubPlace, 5, 5), ("enum A { B(pub c) }", .PubPlace, 5, 5), ("enum A { B { pub c: d } }", .PubPlace, 5, 5),
+        ("enum A { pub B }", .PubPlace, 3, 3), ("pub impl A {}", .PubPlace, 0, 0), ("fn a() { pub let b = c; }", .PubPlace, 5, 5),
+        ("fn a(b: &impl C + D) {}", .AmbiguousPlus, 6, 9), ("fn a() -> &mut impl B + C {}", .AmbiguousPlus, 7, 10), ("fn a(b: &&impl C + D) {}", .AmbiguousPlus, 6, 9),
+        ("a;\n//! b\n//! c", .InnerDocPlace, 2, 3), ("impl A { //! b\n fn c() {} }", .InnerDocPlace, 3, 3), ("struct A { //! b\n c: d }", .InnerDocPlace, 3, 3), ("struct A(//! b\n c);", .InnerDocPlace, 3, 3),
+        ("enum A { //! b\n C }", .InnerDocPlace, 3, 3), ("match a { //! b\n c => d }", .InnerDocPlace, 3, 3),
+    ]
+    for (src, code, first, last) in cases { has_one(src, code, first, last)? }
+}
+
+test "parts of Rust that Rozette doesn't have" {
+    let cases: Vec<(str, Error.Code, u32, u32)> = [
+        ("let a: String = b;", .StringType, 3, 3), ("let a: char = b;", .CharType, 3, 3), ("let a: Vec<number> = b;", .ListType, 3, 3), ("let a = Vec::new();", .ListType, 3, 3),
+        ("let a = String::from(b);", .StringType, 3, 3), ("let a: [b; 3] = c;", .ArrayType, 5, 6), ("let a: [[b]; c + 1];", .ArrayType, 7, 10),
+        ("let a: Fn(b) -> c;", .FnTrait, 3, 3), ("fn a<T: FnMut(b, c)>() {}", .FnTrait, 5, 5), ("fn a<T: Fn>() {}", .FnTrait, 5, 5), ("fn a(b: impl FnOnce()) {}", .FnTrait, 6, 6), ("fn a(b: impl Fn(c) -> d + E) {}", .FnTrait, 6, 6),
+        ("let a: Box<b>;", .Pointer, 3, 3), ("let a = Rc::new(b);", .Pointer, 3, 3), ("let a: Arc<b>;", .Pointer, 3, 3), ("RefCell::new(a);", .Pointer, 0, 0), ("Mutex::new(a);", .Mutex, 0, 0), ("let a: Mutex<b>;", .Mutex, 3, 3),
+        ("let a: *const b;", .RawPointer, 3, 4), ("let a: *mut b;", .RawPointer, 3, 4),
+        ("fn a(b: &str) {}", .BuiltinReference, 5, 5), ("fn a(b: &mut number) {}", .BuiltinReference, 5, 6), ("let a: &bool;", .BuiltinReference, 3, 3), ("let a: &Option<b>;", .BuiltinReference, 3, 3),
+        ("let a: &fn();", .BuiltinReference, 3, 3), ("let a: &(str);", .BuiltinReference, 3, 3), ("let a: &&str;", .BuiltinReference, 3, 3),
+        ("impl A for number { fn b(&mut self) {} }", .BuiltinMutSelf, 8, 10), ("impl A for Option<b> { fn c(&mut self); }", .BuiltinMutSelf, 11, 13),
+        ("println!(\"a\");", .Macro, 0, 1), ("let a = vec![1, 2];", .Macro, 3, 4), ("a::b!{}", .Macro, 0, 3), ("macro_rules! a { ($$b:expr) => { $$b } }", .Macro, 0, 1), ("let a: b!();", .Macro, 3, 4), ("let a!() = b;", .Macro, 1, 2),
+        ("foo! { a } bar();", .Macro, 0, 1), ("f(a!(b, [c]), d);", .Macro, 2, 3),
+        ("a[0];", .ZeroIndex, 2, 2), ("a.0;", .ZeroIndex, 2, 2), ("a.1.0.b;", .ZeroIndex, 4, 4), ("a[b[0] + 1];", .ZeroIndex, 4, 4),
+        ("a as u8;", .Cast, 1, 2), ("let a = (b as number).c;", .Cast, 5, 6), ("a as u32 < b;", .Cast, 1, 2), ("&a as *const Agent;", .Cast, 2, 5), ("a as Vec<u8> + 1;", .Cast, 1, 5),
+        ("const A = 1;", .ConstType, 1, 1), ("pub const A;", .ConstType, 2, 2), ("fn a(b) {}", .ParamType, 3, 3), ("fn a(b: c, (d, e)) {}", .ParamType, 7, 11), ("fn a(mut b) {}", .ParamType, 3, 4),
+        ("let a: dyn B + C;", .DynBounds, 3, 6), ("fn a(b: [dyn C<d> + E]) {}", .DynBounds, 6, 12),
+        ("let a: impl B;", .ImplPlace, 3, 4), ("struct A { b: impl C + D }", .ImplPlace, 5, 8), ("let a: [impl B];", .ImplPlace, 4, 5), ("fn a(b: fn(impl C)) {}", .ImplPlace, 7, 8), ("type A = impl B;", .ImplPlace, 3, 4),
+        ("fn a() { let b: impl C; }", .ImplPlace, 8, 9), ("|a: impl B| c;", .ImplPlace, 3, 4),
+        ("let &a = b;", .RefPattern, 1, 1), ("f(|&a| b);", .RefPattern, 3, 3), ("let &mut a = b;", .RefPattern, 1, 1), ("match a { Some(&&b) => c }", .RefPattern, 5, 5),
+        ("let ref a = b;", .RefKeyword, 1, 1), ("let ref mut a = b;", .RefKeyword, 1, 1), ("let A { ref b } = c;", .RefKeyword, 3, 3),
+        ("async fn a() {}", .Async, 0, 0), ("pub async fn a() {}", .Async, 1, 1), ("let a = async { b };", .Async, 3, 3), ("async move { a };", .Async, 0, 1), ("f(async || a);", .Async, 2, 2), ("impl A { async fn b() {} }", .Async, 3, 3), ("impl A {\nasync fn b() {}\n}", .Async, 3, 3),
+        ("a.await;", .Await, 2, 2), ("a().await.b();", .Await, 4, 4), ("let a = b.await? + 1;", .Await, 5, 5), ("await a;", .Await, 0, 0),
+        ("unsafe { a }", .Unsafe, 0, 0), ("unsafe { a } b;", .Unsafe, 0, 0), ("let a = unsafe { b };", .Unsafe, 3, 3), ("unsafe fn a() {}", .Unsafe, 0, 0), ("unsafe impl A for B {}", .Unsafe, 0, 0), ("impl A {\nunsafe fn b() {}\n}", .Unsafe, 3, 3),
+        ("std::thread::spawn(a);", .Thread, 0, 2), ("use std::thread;", .Thread, 1, 3),
+        ("fn a<'b>(c: &'b D) -> &'b D {}", .Lifetime, 3, 3), ("let a: &'static B;", .Lifetime, 4, 4), ("struct A<'a, T: 'a> { b: &'a T }", .Lifetime, 3, 3), ("fn a<T>() where T: 'static {}", .Lifetime, 10, 10),
+        ("let a: for<'b> fn(&'b C);", .Lifetime, 5, 5), ("impl A { fn b(&'a self) {} }", .Lifetime, 7, 7), ("let a: dyn B + 'static;", .Lifetime, 6, 6), ("fn a() where 'a: 'b {}", .Lifetime, 5, 5), ("let a = &'a b;", .Lifetime, 4, 4),
+        ("/// a", .DocWithoutItem, 0, 0), ("/// a\n/// b\nlet c = d;", .DocWithoutItem, 0, 1), ("{ /// a\n }", .DocWithoutItem, 1, 1), ("struct A { b: c, /// d\n }", .DocWithoutItem, 7, 7), ("impl A { /// b\n }", .DocWithoutItem, 3, 3),
+        ("match a { /// b\n c => d }", .DocWithoutItem, 3, 3), ("f(/// a\n b);", .DocWithoutItem, 2, 2), ("f(a, /// b\n);", .DocWithoutItem, 4, 4), ("enum A { B, /// c\n }", .DocWithoutItem, 5, 5), ("/// a\nb();", .DocWithoutItem, 0, 0),
+        ("#[a] let b = c;", .AttributePlace, 0, 3), ("#[a] b;", .AttributePlace, 0, 3), ("#[a] pub let b = c;", .AttributePlace, 0, 3), ("fn a(#[b] c: d) {}", .AttributePlace, 3, 6), ("match a { #[b] c => d }", .AttributePlace, 3, 6), ("A { #[b] c: d };", .AttributePlace, 2, 5),
+        ("#[derive(Clone)] fn a() {}", .AttributePlace, 2, 2), ("struct A { #[derive(Clone)] b: c }", .AttributePlace, 5, 5), ("impl A { #[derive(Eq)] fn b() {} }", .AttributePlace, 5, 5),
+        ("#![a]\nfn b() {}", .InnerAttribute, 0, 1),
+        ("#[test] fn a() {}", .TestAttribute, 0, 3), ("#[cfg(test)] fn a() {}", .TestAttribute, 0, 6), ("#[cfg(test)] mod a { b c }", .TestAttribute, 0, 6), ("#[should_panic] fn a() {}", .TestAttribute, 0, 3),
+        ("#[should_panic(expected = \"a\")] fn a() {}", .TestAttribute, 0, 8), ("#[cfg(all(a, test))] fn b() {}", .TestAttribute, 0, 11), ("#[test] let a = b;", .TestAttribute, 0, 3),
+        ("#[derive(Default)] struct A;", .UnsupportedDerive, 4, 4), ("#[derive(Clone, Debug)] struct A;", .UnsupportedDerive, 6, 6), ("#[derive(Copy)] struct A;", .CopyWithoutClone, 4, 4),
+        ("#[derive(Copy, Eq)] enum A {}", .CopyWithoutClone, 4, 4),
+        ("mod a;", .Mod, 0, 1), ("pub mod a;", .Mod, 1, 2), ("mod a { let b c d; } e();", .Mod, 0, 1), ("pub let mut a = b;", .PubMut, 2, 2), ("pub let (a, mut b) = c;", .PubMut, 5, 5),
+        ("static A: b = c;", .Static, 0, 0), ("static mut A: b = c;", .Static, 0, 0), ("pub static A: b = c;", .Static, 1, 1), ("a ~= b;", .LuauNotEqual, 1, 1),
+        ("let type = a;", .Reserved, 1, 1), ("fn match() {}", .Reserved, 1, 1), ("yield a;", .Reserved, 0, 0), ("a.type;", .Reserved, 2, 2), ("struct A { type: b }", .Reserved, 3, 3), ("let a = box;", .Reserved, 3, 3), ("super::a::super::b;", .Reserved, 4, 4), ("a::self;", .Reserved, 2, 2),
+        ("extern \"C\" fn a() {}", .Unsupported, 0, 1), ("impl A {\nextern \"C\" fn b() {}\n}", .Unsupported, 3, 4), ("impl A {\nstatic B: c = d;\n}", .Static, 3, 3), ("extern \"C\" { fn a(); }", .Unsupported, 0, 1), ("extern crate a;", .Unsupported, 0, 0), ("const fn a() {}", .Unsupported, 0, 0), ("pub(in a::b) fn c() {}", .Unsupported, 0, 2),
+        ("fn a<T: ?Sized>() {}", .Unsupported, 5, 5), ("fn a<const N: b>() {}", .Unsupported, 3, 3), ("let a: b<3>;", .Unsupported, 5, 5), ("let a: b<{ c }>;", .Unsupported, 5, 5), ("enum A { B = 1, C }", .Unsupported, 4, 5),
+        ("impl A { fn b(self: C) {} }", .Unsupported, 7, 8), ("::a::b();", .Unsupported, 0, 0), ("let a: ::b::c;", .Unsupported, 3, 3), ("impl !A for B {}", .Unsupported, 1, 1), ("<a>::B { c };", .Unsupported, 0, 5), ("<<a>::b>::C {};", .Unsupported, 0, 8),
+        ("let <a>::B(c) = d;", .Unsupported, 1, 6), ("const { a };", .Unsupported, 0, 0),
+    ]
+    for (src, code, first, last) in cases { has_one(src, code, first, last)? }
+    for word in ["as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return",
+        "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen", "macro", "override", "priv", "try", "typeof", "unsized",
+        "virtual", "yield"] {
+        has_one("struct $word {}", .Reserved, 1, 1)?
+        if !(word is "await") { has_one("a.$word + b;", .Reserved, 2, 2)? }
+        assert is_valid("struct A { r#$word: b }") == !(word is "crate" | "self" | "super" | "Self")
+    }
+    for root in ["a", "self", "Self", "super", "crate"] {
+        has_one("::$root::b();", .Unsupported, 0, 0)?
+        has_one("let a: ::$root::b;", .Unsupported, 3, 3)?
+    }
+    for name in ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f16", "f32", "f64", "f128"] {
+        has_one("let a: $name = 1;", .NumberType, 3, 3)?
+        has_one("fn a(b: [$name]) {}", .NumberType, 6, 6)?
+        has_one("$name::max(a);", .NumberType, 0, 0)?
+        has_one("a as $name;", .Cast, 1, 2)?
+        // Only as types.
+        assert is_valid("let $name = $name + a.$name($name);")
+    }
+}
+
+test "what looks wrong but isn't" {
+    for src in ["a[10];", "a[00];", "a.10;", "a[0..1];", "a[0 + 1];", "let Vec = a;", "Box(a);", "let a: &Vector;", "let a: &[str];", "let a: &(str, number);", "fn a(b: &dyn C) {}", "a.r#await;", "impl A for B { fn c(&mut self) {} }",
+        "impl A for number { fn b(&self) {} }", "std::a::thread();", "a::std::thread();", "'a: loop { break 'a; }", "&'a: {};", "a < b && c > d;", "(a < b) == (c < d);", "a < (b < c);", "#[a(test)] fn b() {}", "#[cfg(a)] fn b() {}",
+        "let a = b else { c };", "let a = (b && c) else { d };", "fn a() { fn b(c: impl D) {} }", "let a = |b| -> c { d };", "a != b;", "//! a\n//! b\na;",
+        // Places are only for guessing after a mistake, so code can be written without any spaces in front.
+        "impl A {\nfn b() {}\npub fn c() {}\n/// d\n#[e]\nfn f() {}\nconst G: h = 1;\ntype I = j;\n}", "struct A {\nb: c,\npub d: e,\n/// f\n#[g]\nh: i,\n}", "enum A {\nB,\n/// c\n#[d]\nE,\n}",
+        "match a {\nb => c,\ntrue => d,\nself::e => f,\n_ => g,\n}", "A {\nb: c,\nd,\n}", "fn a(\nb: c,\n) -> d\nwhere\ne: f,\n{\ng\n}", "f(\na,\n|| b,\n);", "let a =\nif b { c } else { d };",
+        "a\n.b()\n.c();", "f(a,\nif b { c } else { d },\nmatch e {},\nloop {},\nreturn);"] { assert is_valid(src) }
+}
+
+test "the lexer's errors aren't repeated" {
+    for src in ["let a = 'b';", "let a = \x01;", "a \x01 b;", "f(\x01);", "let a = 1; # b\nlet c = d;", "let a = b # c\nlet d = e;", "-- a\nlet b = c;", "let a = b -- c\nlet d = e;", "let a = \"b", "f(\"a", "{ f(`a {b", "`a {b}", "/* a",
+        "fn a() { b(); /* c", "let a = 5px;", "let a = b\"c\";", "a.1u8;", "let é = 1;", "`a } b`;", "let a = \"\\q\";", "f(`{a \x01, b(c"] {
+        let s = read(src)?
+        assert s.tokens.errors.len() > 0 && s.parsed.errors.is_empty() && sound(s)
+    }
+    // Others still are found, also right next to one.
+    assert codes("f(a b\x01);")? == [.ExpectedComma]
+    let s = read("let a = \x01;\nlet = b;\nlet c = 'd';\nlet e f;")?
+    assert s.tokens.errors.len() == 2 && s.parsed.errors.len() == 2
+}
+
+test "all mistakes in one source are found" {
+    let src = """
+let a = ;
+let b: i32 = 1;
+fn c(d) {
+    e(f g);
+    if h {
+        i = 'j' + ;
+    }
+    k.0
+}
+struct L { m n, o: impl P }
+impl Q {
+    async fn r(&self) { s.await; }
+    t
+    pub fn u() { match v { w -> x, y => z z } }
+}
+println!("a");
+let (a, b = c;
+a[0] = b as u8;
+"""
+    assert codes(src)? == [
+        .ExpectedExpr, .NumberType, .ParamType, .ExpectedComma, .ExpectedExpr, .ZeroIndex, .ExpectedColon, .ImplPlace, .Async, .Await, .ExpectedItem, .ExpectedFatArrow, .Macro, .Unclosed, .ZeroIndex,
+        .Cast,
+    ]
+    assert is_sound(src)
+}
+
+test "parsing goes on at the next line that starts like a statement" {
+    for next in ["let = b;", "fn a {}", "struct {}", "enum {}", "trait {}", "impl {}", "use ;", "const A 1;", "type A;\n=;", "pub 1;", "mod a;", "static A: b = c;", "#[a] b;", "/// a\n;", "//! a", "if {}", "for in a {}",
+        "while {}", "loop a;", "match a;", "return ;\nlet = a;", "break = ;", "continue b;"] {
+        assert codes("a b\n$next")?.len() == 2
+        assert codes("fn a() {\n    b c\n    $next\n}")?.len() == 2
+        // A bracket that was never closed doesn't change that.
+        assert is_sound("a b (\n$next")
+    }
+    for next in ["let = b;", "fn a( {}", "struct A = b;", "enum A = b;", "trait A = b;", "use ;", "const A 1;", "type A b;"] {
+        assert codes("a(b c, (\n$next")?.len() == 3
+        assert codes("a(b, c\n$next")?.len() == 2
+    }
+}
+
+test "what is around a mistake keeps its shape" {
+    let cases: Vec<(str, str)> = [
+        ("let a = ;\nb;", "let a = <error>; b;"),
+        ("let a: = b;", "let a: <error> = b;"),
+        ("let (a b) = c;", "let (a,) = c;"),
+        ("let a b c;\nd;", "let a; <error> d;"),
+        ("a b c;\nd;", "<error> d;"),
+        ("a b (c [d) e; f;", "<error> f;"),
+        ("a b ({ c; ] d }) e; f;", "<error> f;"),
+        ("fn a(b c, d: e) { f }", "fn a(b: <error>, d: e) {f}"),
+        ("fn a(b) -> c { d }", "fn a(b: <error>) -> c {d}"),
+        ("fn a() -> { b }", "fn a() -> <error> {b}"),
+        ("if a b { c } else { d }", "if a {c} else {d}"),
+        ("for a b in c { d }", "for a in <error> {d}"),
+        ("f(a, $, b);", "f(a, <error>, b);"),
+        ("a.b(c d).e();", "a.b(c).e();"),
+        ("[a b, c];", "[a, c];"),
+        ("struct A { b c, d: e }", "struct A {b: <error>, d: e}"),
+        ("enum A { B(c d), E }", "enum A {B(c), E}"),
+        ("match a { b => , c => d }", "match a {b => <error>, c => d}"),
+        ("match a { B(c => d, e => f }", "match a {B(c) => d, e => f}"),
+        ("match a { b c => d, e => f }", "match a {b => <error>, e => f}"),
+        ("impl A { fn b() {} c fn d() {} }", "impl A {fn b() {} <error>}"),
+        ("impl A { fn b() {} c;\n fn d() {} }", "impl A {fn b() {} <error> fn d() {}}"),
+        ("a as u8 + 1;", "((a) + 1);"),
+        ("a.b.await.c();", "(a.b).c();"),
+        ("async fn a() { b }", "fn a() {b}"),
+        ("unsafe { a }", "{a}"),
+        ("static A: b = c;", "const A: b = c;"),
+        ("let a: [b; 3] = c;", "let a: [b] = c;"),
+        ("let a: &'b C = d;", "let a: &C = d;"),
+        ("let a: *const b = c;", "let a: b = c;"),
+        ("let a: dyn B + C = d;", "let a: dyn B = d;"),
+        ("let a: Fn(b) = c;", "let a: <error> = c;"),
+        ("fn a<'a, const N: b, T>() {}", "fn a<T>() {}"),
+        ("a ~= b;", "(a != b);"),
+        ("println!(a); b;", "<error>; b;"),
+        ("/// a\nlet b = c;", "<error> let b = c;"),
+        ("#[a] let b = c;", "<error> let b = c;"),
+        ("let &a = b;", "let a = b;"),
+        ("let ref mut a = b;", "let mut a = b;"),
+        ("`a {b c} d {e}`;", "`{b}{e}`;"),
+        ("use a::{b c, d};", "use a::{b, d};"),
+        ("if { a } else { b }", "<error>"),
+        ("mod a { b }\nc;", "<error> c;"),
+        ("}\na;", "<error> a;"),
+        ("let type = a;", "let type = a;"),
+    ]
+    for (src, want) in cases {
+        assert shape(src)? == want
+        assert is_sound(src)
+    }
+}
+
+/// What each line under ERRORS in the examples gives, up to the `error:`. Those with an empty list need types, names or
+/// other files, or are only an error while running.
+priv fn known_lines() -> Vec<(str, Vec<Error.Code>)> {
+    [
+        ("let level: i32 = 7;", [.NumberType]), ("let name: String = \"Ellen\";", [.StringType]), ("let is_ready: bool = 1;", []), ("reward.0", [.ZeroIndex]), ("reward.3", []),
+        ("let grade = 'A';", []), ("level as f32", [.Cast]),
+        ("let double: Fn(number) -> number = |n| n * 2;", [.FnTrait]), ("let add = |n: number| coins += n;", []), ("Instance::new(\"Part\")", []), ("double(\"5\");", []), ("fn run(action: &fn()) {}", [.BuiltinReference]),
+        ("items[0]", [.ZeroIndex]), ("items.push(5);", []), ("let items: Vec<str> = vec![\"Sword\"];", [.ListType, .Macro]), ("coins.get(&\"Bob\")", []), ("*coins.entry(\"Bob\").or_insert(0) += 5;", []),
+        ("-- a comment", []), ("# a comment", []), ("/// text with nothing below it", [.DocWithoutItem]),
+        ("if health {}", []), ("let color = if health > 50 { \"Green\" };", []), ("for i in 0..items.len() {", []),
+        ("#[derive(Copy)]", [.CopyWithoutClone]), ("#[derive(Default)]", [.UnsupportedDerive]), ("a < b", []), ("struct Bag { items: [str] }", []),
+        ("let price: Option<number> = nil;", []), ("let price: number = None;", []), ("find_price(\"Sword\") + 5", []), ("Rarity::Epic", []),
+        ("panic!(\"Oops\");", [.Macro]), ("let price: number = price_of(\"Sword\");", []), ("    price_of(\"Sword\")?", []),
+        ("fn add(a, b) {}", [.ParamType, .ParamType]), ("fn add(a: number) -> number { a + 1; }", []), ("add(1);", []), ("fn add_coin(coins: &mut number) {}", [.BuiltinReference]),
+        ("fn use_it(change: Fn(number) -> number) {}", [.FnTrait]),
+        ("show(&potions);", []), ("impl Describe for Sword {}", []), ("    print(item.describe());", []), ("show_both(&pet);", []), ("bow.describe()", []), ("let item: impl Describe = sword;", [.ImplPlace]),
+        ("let Some(item) = items.get(1);", []), ("let Some(item) = items.get(1) else { print(\"x\"); };", []),
+        ("prices.iter().filter(|price| *price < 30)", []), ("prices.iter().filter(|&price| price < 30)", [.RefPattern]), ("let doubled: [number] = prices.iter().map(|price| price * 2);", []),
+        ("let numbers = prices.iter();", []), ("prices.map(|price| price * 2)", []), ("let list: Vec<number> = prices.iter().collect();", [.ListType]),
+        ("match door {", []), ("match level {", []),
+        ("mod currency;", [.Mod]), ("pub let mut sold = 0;", [.PubMut]), ("use crate::replicated_storage::item_shop::total;", []), ("order.price", []), ("use crate::replicated_storage::item_shops::receipt;", []),
+        ("use crate::server_script_service::main::order;", []),
+        ("mine - found", []), ("2 * found", []), ("mine == found", []), ("impl Storage for Wallet {", []),
+        ("let (item, price) = (\"Sword\", \"Rare\", 100);", []), ("let Agent { name } = agent;", []), ("match health {", []),
+        ("Agent { name: \"Bob\" }", []), ("agent.mana", []), ("agent == same_agent", []), ("bob.take_damage(5);", []), ("let mut same_bob = bob;", []),
+        ("let bag: [Box<dyn Usable>] = [];", [.Pointer]), ("let bag = [Potion { sips: 3 }, Torch { is_lit: false }];", []), ("let bag: [impl Usable] = [];", [.ImplPlace]),
+        ("let both: dyn Usable + Describe = torch;", [.DynBounds]), ("let names: [dyn Convert<number>] = [Potion { sips: 1 }];", []), ("inspect(&5);", []), ("remote.fire_server(held)", []), ("held.is_lit", []),
+        ("coins = 20;", []), ("const MAX_COINS = 500;", [.ConstType]), ("let level: i32 = 5;", [.NumberType]),
+        ("async fn load_map() {}", [.Async]), ("load_map().await;", [.Await]), ("workspace.wait_for_child(\"Map\")", []), ("std::thread::sleep(Duration::from_secs(1));", [.Thread]),
+    ]
+}
+
+test "every line under ERRORS in the examples" {
+    let known = known_lines()
+    let seen: u64 = 0
+    provide { std.sys.Host } {
+        for text in examples()? {
+            let code = code_of(text)
+            let .Ok(start) = try code.find("\n// ERRORS\n//") else { continue }
+            for line in code[start + 11..].lines() {
+                // Explanations in words, and two that are on another kind of line.
+                if !line.starts_with("// ") || !line.contains("  error: ") || line.contains("when `count`") || line.contains("without `impl From`") { continue }
+                let src = line[3..line.find("  error: ")?]
+                let found = false
+                for (wrong, want) in known {
+                    if wrong.trim() == src.trim() {
+                        // Attributes need something after them, and the rest of a block is on other lines.
+                        let whole = if src.starts_with("#[") { "${src.trim()} struct A;" } else if src.trim().ends_with("{") { "$src }" } else { "$src" }
+                        assert codes(whole)? == want
+                        assert is_sound(whole)
+                        found = true
+                    }
+                }
+                assert found
+                seen += 1
+            }
+        }
+    }
+    assert seen == known.len()
+}
+
+test "the Rust in not_supported.roze" {
+    let cases: Vec<(str, Vec<Error.Code>)> = [
+        ("fn stronger<'a>(x: &'a Agent, y: &'a Agent) -> &'a Agent { x }", [.Lifetime]),
+        ("struct Quest { title: str, next: Option<Box<Quest>> }", [.Pointer]),
+        ("let bank = Rc::new(RefCell::new(Bank { coins: 0 }));", [.Pointer, .Pointer]),
+        ("std::thread::spawn(|| println!(\"Working\"));", [.Thread, .Macro]),
+        ("let coins = Mutex::new(0);\n*coins.lock().unwrap() += 1;", [.Mutex]),
+        ("let pointer = &a as *const Agent;\nunsafe { println!(\"{}\", (*pointer).health); }", [.Cast, .Unsafe, .Macro]),
+        ("println!(\"Hi {name}\");  vec![1, 2];  panic!(\"Oops\");", [.Macro, .Macro, .Macro]),
+        ("macro_rules! square { ($$n:expr) => { $$n * $$n }; }", [.Macro]),
+        ("let level: i32 = 7;    let color: u8 = 255;", [.NumberType, .NumberType]),
+        ("let color = 300 as u8;", [.Cast]),
+        ("let owned: String = \"Ellen\".to_string();\nfn greet(name: &str) {}\ngreet(&owned);", [.StringType, .BuiltinReference]),
+    ]
+    for (src, want) in cases {
+        assert codes(src)? == want
+        assert is_sound(src)
+    }
+}

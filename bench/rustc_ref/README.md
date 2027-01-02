@@ -10,8 +10,11 @@ users run) on corpora that rozec also reads. Needs `rustup component add rustc-d
 
 - `gen` writes `real.roze` (the examples as they are, repeated) and `common.roze` (the same code
   reduced to syntax that rustc also accepts: no Luau block comments, backtick strings turned into
-  `"..."`, each file wrapped in a `fn`). Only `common.roze` is valid for `parse`. It also writes `rust.rs`:
+  `"..."`, each file wrapped in a `fn`). It also writes `rust.rs`:
   12 MB of rustc's own source, which unlike the others doesn't repeat itself. `lex` and `stream` take it.
+  `varied.roze` is for `parse`: 6 MB of the same source, changed to what both languages have (`varied.rs`). Types get
+  the names of Rozette, macros become calls, and lifetimes and attributes go. What still has something that Rozette doesn't
+  have, such as `unsafe fn`, is left out.
 - `lex`: `rustc_lexer::tokenize` alone. Stores nothing, classifies no keywords, interns nothing.
 - `stream`: `rustc_parse` lexing into token trees, with interning.
 - `parse`: source text to `ast::Crate` (includes lexing).

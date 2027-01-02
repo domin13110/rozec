@@ -1,0 +1,150 @@
+namespace parser
+
+/// A mistake in the syntax, from token `first` to `last`, both included. `Tree.span` and `Tokens` turn tokens into
+/// places in the source.
+@derive(Copy, Eq)
+pub struct Error {
+    pub first: u32
+    pub last: u32
+    pub code: Error.Code
+}
+
+/// The text shown for each code is the reporter's job. Where the hint depends on what was written, such as `print` for
+/// `println!`, the tokens have it.
+@derive(Copy, Eq)
+pub enum Error.Code {
+    // Something else should be at the token, which is the first one that doesn't fit. What is missing may also belong
+    // right after the token before it, such as a `;`.
+    ExpectedExpr
+    ExpectedType
+    ExpectedPattern
+    ExpectedName
+    ExpectedItem
+    /// The type in `impl [str] for Agent`, which has to be a trait.
+    ExpectedTrait
+    /// `{`
+    ExpectedBlock
+    /// `(` after the name of a function, or after `name::<T>` of a method.
+    ExpectedOpenParen
+    ExpectedSemi
+    /// Between the items of a list.
+    ExpectedComma
+    ExpectedColon
+    ExpectedEq
+    ExpectedIn
+    /// `->` in front of the result of a function: `fn f(): T`.
+    ExpectedArrow
+    /// `=>`
+    ExpectedFatArrow
+    /// `while`, `for`, `loop` or `{` after a label.
+    ExpectedLoop
+    /// The `}` of a hole in a template.
+    ExpectedHoleEnd
+
+    /// The bracket at `first` has to be closed before `last`.
+    Unclosed
+    /// A closing bracket without an opening one.
+    UnexpectedClose
+    /// Nested more than `MAX_DEPTH` deep. Only reported once in a file.
+    TooDeep
+
+    // Against the rules of Rust.
+    /// `a < b < c`, from the first operator to the second. Also type arguments without `::`, as in `Stack<str>::new()`.
+    ComparisonChain
+    /// `1..=` without an end.
+    InclusiveRangeEnd
+    /// `if a == Agent { health: 1 } {`. It needs brackets.
+    StructInCondition
+    /// `let` in an expression that isn't the condition of an `if` or `while`, or not between `&&`.
+    LetPlace
+    /// The value of a `let ... else` that ends in `}`, or is an `&&` or `||`. It needs brackets.
+    LetElseValue
+    /// `_`, or `..` in a struct, as a value. They are only for the left side of an assignment.
+    SkipPlace
+    /// `a | b` as the pattern of a `let` or parameter. It needs brackets.
+    OrPlace
+    /// `..` as a pattern outside of a tuple or list, or twice in one.
+    RestPlace
+    /// `self` in a function that isn't in an `impl` or `trait`, or not as the first parameter.
+    SelfPlace
+    /// `pub` in a trait, in an `impl` of one, on the fields of a variant, or on a `let` in a block.
+    PubPlace
+    /// `&impl A + B`, which has to be `&(impl A + B)`.
+    AmbiguousPlus
+    /// `//!` after something else.
+    InnerDocPlace
+
+    // Rust that Rozette doesn't have.
+    /// `i32` and the others: `number`.
+    NumberType
+    /// `String`: `str`.
+    StringType
+    /// `char`: `str`.
+    CharType
+    /// `Vec`: `[T]`.
+    ListType
+    /// `[T; 3]`: `[T]`.
+    ArrayType
+    /// `Fn`, `FnMut` and `FnOnce`: `fn(A) -> B`.
+    FnTrait
+    /// `Box`, `Rc`, `Arc` and `RefCell`: the type itself.
+    Pointer
+    Mutex
+    /// `*const T` and `*mut T`.
+    RawPointer
+    /// `&str`, `&number`, `&bool`, `&Option<T>` and `&fn()`, also with `mut`. At the `&` and the `mut`.
+    BuiltinReference
+    /// `&mut self` in an `impl` for one of those types.
+    BuiltinMutSelf
+    /// `name!(..)`, up to the `!`.
+    Macro
+    /// `list[0]` and `tuple.0`. At the 0.
+    ZeroIndex
+    /// `value as T`, from the `as`.
+    Cast
+    /// A `const` without a type. At its name.
+    ConstType
+    /// A parameter of a `fn` without a type. At its pattern.
+    ParamType
+    /// `dyn A + B`
+    DynBounds
+    /// `impl Trait` as the type of anything but a parameter or a result.
+    ImplPlace
+    /// `&` in a pattern.
+    RefPattern
+    /// `ref` in a pattern.
+    RefKeyword
+    /// `async` in front of anything.
+    Async
+    /// `value.await`. At the `await`.
+    Await
+    Unsafe
+    /// `std::thread`
+    Thread
+    /// Only the first one in a function or other item.
+    Lifetime
+    /// `///` with nothing below it that can have one.
+    DocWithoutItem
+    /// An attribute on a statement, expression, parameter or anything else that can't have one.
+    AttributePlace
+    /// `#![..]`
+    InnerAttribute
+    /// `#[test]`, `#[cfg(test)]` and `#[should_panic]`.
+    TestAttribute
+    /// `derive` with anything but `Eq`, `PartialEq`, `Clone` and `Copy`. At the name.
+    UnsupportedDerive
+    /// `derive(Copy)` without `Clone`. At the `Copy`.
+    CopyWithoutClone
+    Mod
+    /// `pub let mut`. At the `mut`.
+    PubMut
+    /// `static`: `const` or `let`.
+    Static
+    /// Luau's `~=`: `!=`.
+    LuauNotEqual
+    /// A word that can't be a name, used as one.
+    Reserved
+    /// Other parts of Rust: `extern`, `const fn`, `pub(in path)`, `?Sized`, `const` type parameters, numbers of enum
+    /// variants, `self: T`, paths that start with `::`, `<T>::Open {}`.
+    Unsupported
+}

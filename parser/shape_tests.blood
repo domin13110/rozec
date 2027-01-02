@@ -1,0 +1,800 @@
+/// Writes a tree as source again, with brackets that show what belongs together: `a + b * c` is `(a + (b * c))`.
+/// Brackets of the source stay, so `(a)` is `(a)` and `(a + b)` is `((a + b))`. Anything broken is `<error>`.
+namespace parser
+
+@derive(Copy)
+priv struct Shape {
+    src: [u8]
+    tokens: view lexer.Tokens
+    names: view names.Names
+    tree: view ast.Tree
+}
+
+priv fn shape_of(src: [u8], tokens: lexer.Tokens, names: names.Names, tree: ast.Tree) -> str fails { std.Malformed } {
+    let s = Shape { src, tokens, names, tree }
+    let out = std.bytes.Bytes.new()
+    s.stmts(mut out, tree.get(tree.root()).stmts)
+    out.to_str()?
+}
+
+priv fn Shape.name(s: Shape, mut out: std.bytes.Bytes, name: names.Name) { out.push_bytes(s.names.text(name)) }
+
+/// The text of token `i`.
+priv fn Shape.token(s: Shape, mut out: std.bytes.Bytes, i: u32) {
+    let from = s.tokens.start(i.to_u64()).to_u64()
+    out.push_bytes(s.src[from..s.tokens.end(s.src, i.to_u64()).to_u64()])
+}
+
+/// A literal is only its token, so that has to be of the right kind. The lexer has an error for the `'a'` of Rust.
+priv fn Shape.literal(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Expr>, want: lexer.Kind) {
+    let token = s.tree.token(id)
+    let kind = s.tokens.kinds[token.to_u64()]
+    if kind == want || (kind == .Char && want == .Str) { s.token(mut out, token) } else { out.push_str("<wrong literal>") }
+}
+
+priv fn Shape.stmts(s: Shape, mut out: std.bytes.Bytes, list: ast.List<ast.Stmt>) {
+    let first = true
+    for id in s.tree.items(list) {
+        if !first { out.push_str(" ") }
+        first = false
+        s.stmt(mut out, id)
+    }
+}
+
+priv fn Shape.vis(s: Shape, mut out: std.bytes.Bytes, vis: ast.Vis) {
+    match vis {
+        .Private => {}
+        .Public => out.push_str("pub ")
+        .Crate => out.push_str("pub(crate) ")
+        .Super => out.push_str("pub(super) ")
+        .SelfOnly => out.push_str("pub(self) ")
+    }
+}
+
+priv fn Shape.stmt(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Stmt>) {
+    match s.tree.get(id) {
+        .Let { vis, pat, ty, value, otherwise } => {
+            s.vis(mut out, vis)
+            out.push_str("let ")
+            s.pat(mut out, pat)
+            if ty is .Some(t) { out.push_str(": ")
+                s.ty(mut out, t) }
+            if value is .Some(v) { out.push_str(" = ")
+                s.expr(mut out, v) }
+            if otherwise is .Some(b) { out.push_str(" else ")
+                s.block(mut out, b) }
+            out.push_str(";")
+        }
+        .Semi(value) => {
+            s.expr(mut out, value)
+            out.push_str(";")
+        }
+        .Expr(value) => s.expr(mut out, value)
+        .Item(item) => s.item(mut out, item)
+        .Empty => out.push_str(";")
+        .InnerDoc => out.push_str("//!")
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.block(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Block>) {
+    let block = s.tree.get(id)
+    out.push_str("{")
+    s.stmts(mut out, block.stmts)
+    if block.value is .Some(value) {
+        if block.stmts.len > 0 { out.push_str(" ") }
+        s.expr(mut out, value)
+    }
+    out.push_str("}")
+}
+
+priv fn op_text(op: ast.BinaryOp) -> str {
+    match op {
+        .Add => "+"
+        .Sub => "-"
+        .Mul => "*"
+        .Div => "/"
+        .Rem => "%"
+        .BitAnd => "&"
+        .BitOr => "|"
+        .BitXor => "^"
+        .Shl => "<<"
+        .Shr => ">>"
+        .And => "&&"
+        .Or => "||"
+        .Equal => "=="
+        .NotEqual => "!="
+        .Less => "<"
+        .LessEqual => "<="
+        .Greater => ">"
+        .GreaterEqual => ">="
+    }
+}
+
+priv fn Shape.exprs(s: Shape, mut out: std.bytes.Bytes, list: ast.List<ast.Expr>) {
+    let first = true
+    for id in s.tree.items(list) {
+        if !first { out.push_str(", ") }
+        first = false
+        s.expr(mut out, id)
+    }
+}
+
+priv fn Shape.expr(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Expr>) {
+    match s.tree.get(id) {
+        .Path(path) => s.path(mut out, path, true)
+        .Int => s.literal(mut out, id, .Int)
+        .Float => s.literal(mut out, id, .Float)
+        .Str => s.literal(mut out, id, .Str)
+        .Bool(value) => out.push_str(if value { "true" } else { "false" })
+        .Underscore => out.push_str("_")
+        .Template(holes) => {
+            out.push_str("`")
+            for hole_id in s.tree.items(holes) {
+                let hole = s.tree.get(hole_id)
+                out.push_str("{")
+                s.expr(mut out, hole.value)
+                match hole.format {
+                    .Display => {}
+                    .Debug => out.push_str(":?")
+                    .PrettyDebug => out.push_str(":#?")
+                    .Other { first, last } => {
+                        out.push_str(":")
+                        for i in first..last + 1 { s.token(mut out, i) }
+                    }
+                }
+                out.push_str("}")
+            }
+            out.push_str("`")
+        }
+        .List(items) => {
+            out.push_str("[")
+            s.exprs(mut out, items)
+            out.push_str("]")
+        }
+        .Repeat { value, len } => {
+            out.push_str("[")
+            s.expr(mut out, value)
+            out.push_str("; ")
+            s.expr(mut out, len)
+            out.push_str("]")
+        }
+        .Tuple(items) => {
+            out.push_str("(")
+            s.exprs(mut out, items)
+            out.push_str(if items.len == 1 { ",)" } else { ")" })
+        }
+        .Paren(value) => {
+            out.push_str("(")
+            s.expr(mut out, value)
+            out.push_str(")")
+        }
+        .Struct { path, fields, rest } => {
+            s.path(mut out, path, true)
+            out.push_str(" {")
+            let first = true
+            for field_id in s.tree.items(fields) {
+                if !first { out.push_str(", ") }
+                first = false
+                let field = s.tree.get(field_id)
+                s.name(mut out, field.name)
+                if field.value.index() != field_id.index() {
+                    out.push_str(": ")
+                    s.expr(mut out, field.value)
+                }
+            }
+            if !(rest is .None) { out.push_str(if first { ".." } else { ", .." }) }
+            if rest is .Base(base) { s.expr(mut out, base) }
+            out.push_str("}")
+        }
+        .Call { callee, args } => {
+            s.expr(mut out, callee)
+            out.push_str("(")
+            s.exprs(mut out, args)
+            out.push_str(")")
+        }
+        .MethodCall { receiver, name, type_args, args } => {
+            s.expr(mut out, receiver)
+            out.push_str(".")
+            s.name(mut out, name)
+            if type_args.len > 0 { out.push_str("::")
+                s.type_args(mut out, type_args) }
+            out.push_str("(")
+            s.exprs(mut out, args)
+            out.push_str(")")
+        }
+        .Field { base, name } => {
+            s.expr(mut out, base)
+            out.push_str(".")
+            s.name(mut out, name)
+        }
+        .TupleField { base, index } => {
+            s.expr(mut out, base)
+            out.push_str(".$index")
+        }
+        .Index { base, index } => {
+            s.expr(mut out, base)
+            out.push_str("[")
+            s.expr(mut out, index)
+            out.push_str("]")
+        }
+        .Try(value) => {
+            s.expr(mut out, value)
+            out.push_str("?")
+        }
+        .Unary { op, value } => {
+            out.push_str(match op { .Neg => "(-", .Not => "(!", .Deref => "(*" })
+            s.expr(mut out, value)
+            out.push_str(")")
+        }
+        .Ref { is_mut, value } => {
+            out.push_str(if is_mut { "(&mut " } else { "(&" })
+            s.expr(mut out, value)
+            out.push_str(")")
+        }
+        .Binary { op, left, right } => s.two(mut out, left, op_text(op), right)
+        .Assign { target, value } => s.two(mut out, target, "=", value)
+        .AssignOp { op, target, value } => s.two(mut out, target, "${op_text(op)}=", value)
+        .Range { start, end, is_inclusive } => {
+            out.push_str("(")
+            if start is .Some(a) { s.expr(mut out, a) }
+            out.push_str(if is_inclusive { "..=" } else { ".." })
+            if end is .Some(b) { s.expr(mut out, b) }
+            out.push_str(")")
+        }
+        .Let { pat, value } => {
+            out.push_str("(let ")
+            s.pat(mut out, pat)
+            out.push_str(" = ")
+            s.expr(mut out, value)
+            out.push_str(")")
+        }
+        .If { condition, then, otherwise } => {
+            out.push_str("if ")
+            s.expr(mut out, condition)
+            out.push_str(" ")
+            s.block(mut out, then)
+            if otherwise is .Some(other) {
+                out.push_str(" else ")
+                s.expr(mut out, other)
+            }
+        }
+        .While { condition, body } => {
+            out.push_str("while ")
+            s.expr(mut out, condition)
+            out.push_str(" ")
+            s.block(mut out, body)
+        }
+        .Loop(body) => {
+            out.push_str("loop ")
+            s.block(mut out, body)
+        }
+        .For { pat, iter, body } => {
+            out.push_str("for ")
+            s.pat(mut out, pat)
+            out.push_str(" in ")
+            s.expr(mut out, iter)
+            out.push_str(" ")
+            s.block(mut out, body)
+        }
+        .Labeled { label, body } => {
+            s.label(mut out, label)
+            out.push_str(": ")
+            s.expr(mut out, body)
+        }
+        .Match { value, arms } => {
+            out.push_str("match ")
+            s.expr(mut out, value)
+            out.push_str(" {")
+            let first = true
+            for arm_id in s.tree.items(arms) {
+                if !first { out.push_str(", ") }
+                first = false
+                let arm = s.tree.get(arm_id)
+                s.pat(mut out, arm.pat)
+                if arm.guard is .Some(guard) {
+                    out.push_str(" if ")
+                    s.expr(mut out, guard)
+                }
+                out.push_str(" => ")
+                s.expr(mut out, arm.body)
+            }
+            out.push_str("}")
+        }
+        .Closure { is_move, params, result, body } => {
+            out.push_str(if is_move { "(move |" } else { "(|" })
+            s.params(mut out, params)
+            out.push_str("| ")
+            if result is .Some(ty) {
+                out.push_str("-> ")
+                s.ty(mut out, ty)
+                out.push_str(" ")
+            }
+            s.expr(mut out, body)
+            out.push_str(")")
+        }
+        .Block(block) => s.block(mut out, block)
+        .Break { label, value } => {
+            out.push_str("(break")
+            if label is .Some(l) { out.push_str(" ")
+                s.label(mut out, l) }
+            if value is .Some(v) { out.push_str(" ")
+                s.expr(mut out, v) }
+            out.push_str(")")
+        }
+        .Continue { label } => {
+            out.push_str("(continue")
+            if label is .Some(l) { out.push_str(" ")
+                s.label(mut out, l) }
+            out.push_str(")")
+        }
+        .Return(value) => {
+            out.push_str("(return")
+            if value is .Some(v) { out.push_str(" ")
+                s.expr(mut out, v) }
+            out.push_str(")")
+        }
+        .Type(ty) => {
+            out.push_str("type(")
+            s.ty(mut out, ty)
+            out.push_str(")")
+        }
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.label(s: Shape, mut out: std.bytes.Bytes, label: names.Name) {
+    out.push_str("'")
+    s.name(mut out, label)
+}
+
+priv fn Shape.two(s: Shape, mut out: std.bytes.Bytes, left: ast.Id<ast.Expr>, op: str, right: ast.Id<ast.Expr>) {
+    out.push_str("(")
+    s.expr(mut out, left)
+    out.push_str(" $op ")
+    s.expr(mut out, right)
+    out.push_str(")")
+}
+
+priv fn Shape.path(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Path>, in_value: bool) {
+    match s.tree.get(id) {
+        .Name(name) => s.name(mut out, name)
+        .SelfValue => out.push_str("self")
+        .SelfType => out.push_str("Self")
+        .Super(base) => {
+            if base is .Some(b) { s.path(mut out, b, in_value)
+                out.push_str("::") }
+            out.push_str("super")
+        }
+        .Crate => out.push_str("crate")
+        .Scoped { base, name } => {
+            s.path(mut out, base, in_value)
+            out.push_str("::")
+            s.name(mut out, name)
+        }
+        .Generic { base, args } => {
+            s.path(mut out, base, in_value)
+            if in_value { out.push_str("::") }
+            s.type_args(mut out, args)
+        }
+        .Qualified { ty, as_trait } => {
+            out.push_str("<")
+            s.ty(mut out, ty)
+            if as_trait is .Some(t) { out.push_str(" as ")
+                s.path(mut out, t, false) }
+            out.push_str(">")
+        }
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.type_args(s: Shape, mut out: std.bytes.Bytes, args: ast.List<ast.TypeArg>) {
+    out.push_str("<")
+    let first = true
+    for id in s.tree.items(args) {
+        if !first { out.push_str(", ") }
+        first = false
+        match s.tree.get(id) {
+            .Type(ty) => s.ty(mut out, ty)
+            .Equals { name, ty } => {
+                s.path(mut out, name, false)
+                out.push_str(" = ")
+                s.ty(mut out, ty)
+            }
+            .Bounds { name, bounds } => {
+                s.path(mut out, name, false)
+                out.push_str(": ")
+                s.bounds(mut out, bounds)
+            }
+        }
+    }
+    out.push_str(">")
+}
+
+priv fn Shape.bounds(s: Shape, mut out: std.bytes.Bytes, bounds: ast.List<ast.Path>) {
+    let first = true
+    for id in s.tree.items(bounds) {
+        if !first { out.push_str(" + ") }
+        first = false
+        s.path(mut out, id, false)
+    }
+}
+
+priv fn Shape.tys(s: Shape, mut out: std.bytes.Bytes, list: ast.List<ast.Type>) {
+    let first = true
+    for id in s.tree.items(list) {
+        if !first { out.push_str(", ") }
+        first = false
+        s.ty(mut out, id)
+    }
+}
+
+priv fn Shape.ty(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Type>) {
+    match s.tree.get(id) {
+        .Path(path) => s.path(mut out, path, false)
+        .List(item) => {
+            out.push_str("[")
+            s.ty(mut out, item)
+            out.push_str("]")
+        }
+        .Tuple(items) => {
+            out.push_str("(")
+            s.tys(mut out, items)
+            out.push_str(if items.len == 1 { ",)" } else { ")" })
+        }
+        .Paren(inside) => {
+            out.push_str("(")
+            s.ty(mut out, inside)
+            out.push_str(")")
+        }
+        .Fn { params, result } => {
+            out.push_str("fn(")
+            s.tys(mut out, params)
+            out.push_str(")")
+            if result is .Some(ty) { out.push_str(" -> ")
+                s.ty(mut out, ty) }
+        }
+        .Named { name, ty } => {
+            s.name(mut out, name)
+            out.push_str(": ")
+            s.ty(mut out, ty)
+        }
+        .Ref { is_mut, ty } => {
+            out.push_str(if is_mut { "&mut " } else { "&" })
+            s.ty(mut out, ty)
+        }
+        .Impl(bounds) => {
+            out.push_str("impl ")
+            s.bounds(mut out, bounds)
+        }
+        .Dyn(bound) => {
+            out.push_str("dyn ")
+            s.path(mut out, bound, false)
+        }
+        .Infer => out.push_str("_")
+        .Never => out.push_str("!")
+        .Const(block) => {
+            out.push_str("const ")
+            s.block(mut out, block)
+        }
+        .Text => s.token(mut out, s.tree.token(id))
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.pats(s: Shape, mut out: std.bytes.Bytes, list: ast.List<ast.Pat>, separator: str) {
+    let first = true
+    for id in s.tree.items(list) {
+        if !first { out.push_str(separator) }
+        first = false
+        s.pat(mut out, id)
+    }
+}
+
+priv fn Shape.pat(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Pat>) {
+    match s.tree.get(id) {
+        .Wild => out.push_str("_")
+        .Rest => out.push_str("..")
+        .Bind { is_mut, name, sub } => {
+            if is_mut { out.push_str("mut ") }
+            s.name(mut out, name)
+            if sub is .Some(inside) { out.push_str(" @ ")
+                s.pat(mut out, inside) }
+        }
+        .Path(path) => s.path(mut out, path, true)
+        .Value(value) => s.expr(mut out, value)
+        .TupleStruct { path, items } => {
+            s.path(mut out, path, true)
+            out.push_str("(")
+            s.pats(mut out, items, ", ")
+            out.push_str(")")
+        }
+        .Struct { path, fields, has_rest } => {
+            s.path(mut out, path, true)
+            out.push_str(" {")
+            let first = true
+            for field_id in s.tree.items(fields) {
+                if !first { out.push_str(", ") }
+                first = false
+                let field = s.tree.get(field_id)
+                if field.pat.index() != field_id.index() {
+                    s.name(mut out, field.name)
+                    out.push_str(": ")
+                }
+                s.pat(mut out, field.pat)
+            }
+            if has_rest { out.push_str(if first { ".." } else { ", .." }) }
+            out.push_str("}")
+        }
+        .Tuple(items) => {
+            out.push_str("(")
+            s.pats(mut out, items, ", ")
+            out.push_str(if items.len == 1 { ",)" } else { ")" })
+        }
+        .List(items) => {
+            out.push_str("[")
+            s.pats(mut out, items, ", ")
+            out.push_str("]")
+        }
+        .Or(items) => {
+            out.push_str("(")
+            s.pats(mut out, items, " | ")
+            out.push_str(")")
+        }
+        .Paren(inside) => {
+            out.push_str("(")
+            s.pat(mut out, inside)
+            out.push_str(")")
+        }
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.params(s: Shape, mut out: std.bytes.Bytes, params: ast.List<ast.Param>) {
+    let first = true
+    for id in s.tree.items(params) {
+        if !first { out.push_str(", ") }
+        first = false
+        match s.tree.get(id) {
+            .Receiver(receiver) => out.push_str(match receiver { .Value => "self", .MutValue => "mut self", .Ref => "&self", .RefMut => "&mut self" })
+            .Typed { pat, ty } => {
+                s.pat(mut out, pat)
+                out.push_str(": ")
+                s.ty(mut out, ty)
+            }
+            .Untyped(pat) => s.pat(mut out, pat)
+        }
+    }
+}
+
+priv fn Shape.type_params(s: Shape, mut out: std.bytes.Bytes, params: ast.List<ast.TypeParam>) {
+    if params.len == 0 { return }
+    out.push_str("<")
+    let first = true
+    for id in s.tree.items(params) {
+        if !first { out.push_str(", ") }
+        first = false
+        let param = s.tree.get(id)
+        s.name(mut out, param.name)
+        if param.bounds.len > 0 { out.push_str(": ")
+            s.bounds(mut out, param.bounds) }
+        if param.default is .Some(ty) { out.push_str(" = ")
+            s.ty(mut out, ty) }
+    }
+    out.push_str(">")
+}
+
+priv fn Shape.predicates(s: Shape, mut out: std.bytes.Bytes, predicates: ast.List<ast.Predicate>) {
+    let first = true
+    for id in s.tree.items(predicates) {
+        out.push_str(if first { " where " } else { ", " })
+        first = false
+        let predicate = s.tree.get(id)
+        s.ty(mut out, predicate.ty)
+        out.push_str(": ")
+        s.bounds(mut out, predicate.bounds)
+    }
+}
+
+priv fn Shape.attributes(s: Shape, mut out: std.bytes.Bytes, attributes: ast.List<ast.Attribute>) {
+    for id in s.tree.items(attributes) {
+        match s.tree.get(id) {
+            .Doc => out.push_str("/// ")
+            .Meta(meta) => {
+                out.push_str("#[")
+                s.meta(mut out, meta)
+                out.push_str("] ")
+            }
+        }
+    }
+}
+
+priv fn Shape.meta(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Meta>) {
+    match s.tree.get(id) {
+        .Path(path) => s.path(mut out, path, true)
+        .Value { name, value } => {
+            s.name(mut out, name)
+            out.push_str(" = ")
+            s.expr(mut out, value)
+        }
+        .List { name, items } => {
+            s.name(mut out, name)
+            out.push_str("(")
+            let first = true
+            for item in s.tree.items(items) {
+                if !first { out.push_str(", ") }
+                first = false
+                s.meta(mut out, item)
+            }
+            out.push_str(")")
+        }
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.fields(s: Shape, mut out: std.bytes.Bytes, fields: ast.Fields) {
+    let (open, list, close) = match fields {
+        .Unit => return
+        .Tuple(list) => ("(", list, ")")
+        .Named(list) => (" {", list, "}")
+    }
+    out.push_str(open)
+    let first = true
+    for id in s.tree.items(list) {
+        if !first { out.push_str(", ") }
+        first = false
+        s.attributes(mut out, s.tree.attributes(id))
+        let field = s.tree.get(id)
+        s.vis(mut out, field.vis)
+        if field.name is .Some(name) { s.name(mut out, name)
+            out.push_str(": ") }
+        s.ty(mut out, field.ty)
+    }
+    out.push_str(close)
+}
+
+priv fn Shape.items(s: Shape, mut out: std.bytes.Bytes, items: ast.List<ast.Item>) {
+    out.push_str(" {")
+    let first = true
+    for id in s.tree.items(items) {
+        if !first { out.push_str(" ") }
+        first = false
+        s.item(mut out, id)
+    }
+    out.push_str("}")
+}
+
+priv fn Shape.item(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.Item>) {
+    s.attributes(mut out, s.tree.attributes(id))
+    match s.tree.get(id) {
+        .Fn { vis, name, type_params, params, result, predicates, body } => {
+            s.vis(mut out, vis)
+            out.push_str("fn ")
+            s.name(mut out, name)
+            s.type_params(mut out, type_params)
+            out.push_str("(")
+            s.params(mut out, params)
+            out.push_str(")")
+            if result is .Some(ty) { out.push_str(" -> ")
+                s.ty(mut out, ty) }
+            s.predicates(mut out, predicates)
+            match body {
+                .Some(block) => {
+                    out.push_str(" ")
+                    s.block(mut out, block)
+                }
+                .None => out.push_str(";")
+            }
+        }
+        .Struct { vis, name, type_params, predicates, fields } => {
+            s.vis(mut out, vis)
+            out.push_str("struct ")
+            s.name(mut out, name)
+            s.type_params(mut out, type_params)
+            if fields is .Tuple(_) {
+                s.fields(mut out, fields)
+                s.predicates(mut out, predicates)
+            } else {
+                s.predicates(mut out, predicates)
+                s.fields(mut out, fields)
+            }
+            if !(fields is .Named(_)) { out.push_str(";") }
+        }
+        .Enum { vis, name, type_params, predicates, variants } => {
+            s.vis(mut out, vis)
+            out.push_str("enum ")
+            s.name(mut out, name)
+            s.type_params(mut out, type_params)
+            s.predicates(mut out, predicates)
+            out.push_str(" {")
+            let first = true
+            for variant_id in s.tree.items(variants) {
+                if !first { out.push_str(", ") }
+                first = false
+                s.attributes(mut out, s.tree.attributes(variant_id))
+                let variant = s.tree.get(variant_id)
+                s.name(mut out, variant.name)
+                s.fields(mut out, variant.fields)
+            }
+            out.push_str("}")
+        }
+        .Trait { vis, name, type_params, bounds, predicates, items } => {
+            s.vis(mut out, vis)
+            out.push_str("trait ")
+            s.name(mut out, name)
+            s.type_params(mut out, type_params)
+            if bounds.len > 0 { out.push_str(": ")
+                s.bounds(mut out, bounds) }
+            s.predicates(mut out, predicates)
+            s.items(mut out, items)
+        }
+        .Impl { type_params, of_trait, ty, predicates, items } => {
+            out.push_str("impl")
+            s.type_params(mut out, type_params)
+            out.push_str(" ")
+            if of_trait is .Some(path) { s.path(mut out, path, false)
+                out.push_str(" for ") }
+            s.ty(mut out, ty)
+            s.predicates(mut out, predicates)
+            s.items(mut out, items)
+        }
+        .TypeAlias { vis, name, type_params, bounds, ty, predicates } => {
+            s.vis(mut out, vis)
+            out.push_str("type ")
+            s.name(mut out, name)
+            s.type_params(mut out, type_params)
+            if bounds.len > 0 { out.push_str(": ")
+                s.bounds(mut out, bounds) }
+            if ty is .Some(t) { out.push_str(" = ")
+                s.ty(mut out, t) }
+            s.predicates(mut out, predicates)
+            out.push_str(";")
+        }
+        .Const { vis, name, ty, value } => {
+            s.vis(mut out, vis)
+            out.push_str("const ")
+            s.name(mut out, name)
+            if ty is .Some(t) { out.push_str(": ")
+                s.ty(mut out, t) }
+            if value is .Some(v) { out.push_str(" = ")
+                s.expr(mut out, v) }
+            out.push_str(";")
+        }
+        .Use { vis, tree } => {
+            s.vis(mut out, vis)
+            out.push_str("use ")
+            s.use_tree(mut out, tree)
+            out.push_str(";")
+        }
+        .Error => out.push_str("<error>")
+    }
+}
+
+priv fn Shape.use_tree(s: Shape, mut out: std.bytes.Bytes, id: ast.Id<ast.UseTree>) {
+    match s.tree.get(id) {
+        .Path(path) => s.path(mut out, path, true)
+        .Rename { path, name } => {
+            s.path(mut out, path, true)
+            out.push_str(" as ")
+            s.name(mut out, name)
+        }
+        .Glob { path } => {
+            if path is .Some(base) { s.path(mut out, base, true)
+                out.push_str("::") }
+            out.push_str("*")
+        }
+        .Group { path, trees } => {
+            if path is .Some(base) { s.path(mut out, base, true)
+                out.push_str("::") }
+            out.push_str("{")
+            let first = true
+            for tree in s.tree.items(trees) {
+                if !first { out.push_str(", ") }
+                first = false
+                s.use_tree(mut out, tree)
+            }
+            out.push_str("}")
+        }
+        .Error => out.push_str("<error>")
+    }
+}

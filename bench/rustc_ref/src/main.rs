@@ -8,6 +8,7 @@ extern crate rustc_session;
 extern crate rustc_span;
 
 mod tree;
+mod varied;
 
 use rustc_ast::{mut_visit::MutVisitor, visit::Visitor};
 use rustc_parse::lexer::StripTokens;
@@ -134,7 +135,10 @@ fn main() {
         generate(&args[2], &args[3]);
         let mut out = String::new();
         rust(std::path::Path::new(&args[4]), &mut out);
-        return std::fs::write(format!("{}/rust.rs", args[3]), out).unwrap();
+        std::fs::write(format!("{}/rust.rs", args[3]), out).unwrap();
+        let mut out = String::new();
+        varied::write(std::path::Path::new(&args[4]), &mut out);
+        return std::fs::write(format!("{}/varied.roze", args[3]), out).unwrap();
     }
     // Big blocks stay on the heap, so that pages are warm after the first iteration.
     unsafe { mallopt(-3, 1 << 30); mallopt(-1, i32::MAX); }
@@ -155,7 +159,7 @@ fn main() {
                 times.push(start.elapsed().as_nanos() as u64);
                 note = format!("tokens={n} without_trivia={code} token_size={}", size_of::<rustc_lexer::Token>());
             }
-            mode => rustc_span::create_default_session_globals_then(|| {
+            mode => rustc_span::create_session_globals_then(rustc_span::edition::Edition::Edition2024, &[], None, || {
                 let psess = ParseSess::new();
                 // Hashes the source (MD5) and finds its lines, which rozec doesn't do, so it isn't timed.
                 // Below, rustc finds this file again by its name and ignores the empty text.

@@ -9,7 +9,7 @@ rustc's source.
 |---|---|---|---|---|
 | 1. Lexer | yes | yes | yes | memory yes, time no (5.9x to 7.3x for equal work) |
 | 2. AST | yes | yes | yes | memory yes, time no (1.9x to 3.4x for a pass that reads every node) |
-| 3. Parser | in progress | | | |
+| 3. Parser | yes | in progress | | memory yes, time about 10x on `common.roze`, 7.7x on `varied.roze` (before review) |
 
 What missed the target is in [handoff.md](handoff.md), the reviewers' self-assessments in
 [self-assessment.md](self-assessment.md), and questions in [open questions.md](<open questions.md>).
@@ -87,3 +87,37 @@ block, `..` in a destructuring assignment), and items found by `walk` without th
 outer list while an inner one is open now traps instead of putting the child in the wrong place.
 
 **`package.blood` has `ffi: Ffi {}`** since the review. Only the trap tests need it, as each starts a process.
+
+## Phase 3: Parser
+
+State after the implementation and **before the review**.
+
+`parser.parse(src, tokens, mut names) -> Parsed` is recursive descent with at most three tokens of lookahead and
+no backtracking. It always gives a whole tree and a list of errors, which are codes with two token numbers. It only
+fails for files of more than 2^24 tokens. Nesting is limited to 500 levels.
+
+| Type | Bytes |
+|---|---|
+| `parser.Error` | 12 (69 codes of 1 byte) |
+| `parser.Parsed` | 72, once per file |
+| `Parser` | 288, once per file |
+| `names.Names` | 72, once per compilation |
+
+**Tests:** 79 in the whole suite, all pass, 1.4 s wall time (release). 150 more random seeds pass too.
+
+Source to tree, so with lexing and name ids. Minimums, rerun by the orchestrator:
+
+| | rustc | rozec | |
+|---|---|---|---|
+| `common.roze`, time | 100.1 ms | 9.80 ms | **10.2x** (9.8x in a second run) |
+| `varied.roze`, time | 189.4 ms | 24.5 ms | **7.7x** |
+| `common.roze`, tree | 48.34 MB | 3.63 MB | **13.3x** |
+| `varied.roze`, tree | 71.76 MB | 5.62 MB | **12.8x** |
+| `common.roze`, everything held | 75.28 MB | 5.65 MB | 13.3x |
+| `varied.roze`, everything held | 79.22 MB | 9.75 MB | 8.1x |
+
+`varied.roze` is 6.4 MB of rustc's own source, changed to what both languages have. `common.roze` repeats the
+examples, so it flatters branch prediction and the name table. `varied.roze` is closer to real code.
+
+**Changes to earlier phases:** the builder trapped on `struct A<T>(T) where T: B;` and now takes the `where` after the
+fields of a tuple struct. `names` starts with 42 known words. The synthetic `bench/ast.blood` is gone.

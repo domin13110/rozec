@@ -6,7 +6,7 @@ test "sizes stay as they are" {
 }
 
 test "the same text has the same id" {
-    let names = Names.new()
+    let names = without_words()
     let src = b"agent Agent agent agent2 _ a r r#type type r#[x] r#1; abcdefgh abcdefghi abcdefg agent"
     assert names.add(src, 0).id == 0
     assert names.add(src, 6).id == 1
@@ -30,7 +30,7 @@ test "the same text has the same id" {
 /// Every length around the 8, 16 and 32 bytes that are read at once, followed by every kind of byte,
 /// and at every distance from the end of the source.
 test "names of every length, next to anything" {
-    let names = Names.new()
+    let names = without_words()
     let letters = b"Zz09_aAbcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_________abcdefgh"
     for len in 1..80 {
         let want = names.add(letters[0..len], 0)
@@ -52,14 +52,14 @@ test "names of every length, next to anything" {
         let other = letters[0..len].to_vec()
         other[len - 1] = if len % 2 == 0 { '8' } else { '7' }
         if other[len - 1] == letters[len - 1] { continue }
-        let scratch = Names.new()
+        let scratch = without_words()
         assert scratch.add(letters[0..len], 0) != scratch.add(other, 0)
     }
 }
 
 /// So many that the table grows often, and that several pairs have the same 32-bit hash.
 test "many names keep their ids" {
-    let names = Names.new()
+    let names = without_words()
     let count: u64 = 300_000
     for round in 0..2 {
         for i in 0..count {
@@ -73,4 +73,20 @@ test "many names keep their ids" {
         }
     }
     assert names.len() == count
+}
+
+test "the known words have the same id in every table" {
+    let names = Names.new()
+    assert names.len() == WORDS
+    for i in 0..WORDS {
+        let word: Word = std.arena.Ordinal.of(i)
+        let text = text_of(word)
+        assert word.name().id.to_u64() == i && names.text(word.name()).eq(text)
+        assert names.add(text, 0) == word.name()
+        assert word.name().word() is .Some(same) && same == word
+    }
+    let other = names.add(b"other", 0)
+    assert other.word() is .None
+    let taken = names.take()
+    assert names.len() == 0 && taken.add(b"other", 0) == other
 }

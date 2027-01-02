@@ -1048,11 +1048,13 @@ priv fn Gen.plain_item(mut g: Gen, depth: u64) -> (Id<Item>, Want) {
         }
         2 => {
             let type_params = g.type_params(depth, mut words, mut kids)
-            let predicates = g.where_clause(depth, mut words, mut kids)
             let i = g.below(3)
+            let predicates: Option<Id<Where>> = .None
+            if i != 1 { predicates = g.where_clause(depth, mut words, mut kids) }
             let (fields, more) = g.fields(depth, fields_kind(i))
             words.push(i.to_u32())
             kids.append_move(more)
+            if i == 1 { predicates = g.where_clause(depth, mut words, mut kids) }
             let last = g.token()
             (g.b.struct_item(head, type_params, predicates, fields_kind(i), fields, last), Want { kind: .StructNamed, token, span: whole(first, last), words, kids })
         }
@@ -1554,8 +1556,10 @@ priv fn see_item(tree: Tree, id: Id<Item>) -> Want {
         .Struct { vis, name, type_params, predicates, fields } => {
             words = [std.arena.Ordinal.index(vis).to_u32(), name.id]
             see_type_params(tree, type_params, mut words, mut kids)
-            see_predicates(tree, predicates, mut words, mut kids)
+            let is_tuple = fields is .Tuple(_)
+            if !is_tuple { see_predicates(tree, predicates, mut words, mut kids) }
             words.push(see_fields(tree, fields, mut kids))
+            if is_tuple { see_predicates(tree, predicates, mut words, mut kids) }
             .StructNamed
         }
         .Enum { vis, name, type_params, predicates, variants } => {

@@ -1,0 +1,609 @@
+/// Items and attributes.
+namespace parser
+
+/// Where an item is, which says what it can be.
+@derive(Copy, Eq)
+priv enum Place {
+    /// A statement
+    Free
+    Trait
+    /// `impl Agent`
+    Impl
+    /// `impl Usable for Agent`
+    TraitImpl
+}
+
+/// `pub`, `pub(crate)`, `pub(super)` and `pub(self)`, if it is there.
+priv fn visibility(mut p: Parser) -> ast.Vis {
+    if p.kind != .Pub { return .Private }
+    let _ = bump(mut p)
+    // The `(` can also be the type of a field.
+    if p.kind != .OpenParen { return .Public }
+    let inside = peek(p)
+    if inside == .In {
+        let open = p.at
+        report(mut p, open - 1, open + 1, .Unsupported)
+        skip_group(mut p)
+        return .Public
+    }
+    if !(inside is .Crate | .Super | .SelfValue) || peek_second(p) != .CloseParen { return .Public }
+    for _ in 0..3 { let _ = bump(mut p) }
+    if inside == .Crate { .Crate } else if inside == .Super { .Super } else { .SelfOnly }
+}
+
+/// An item, after its attributes and visibility. `first` is where it starts with those that it has.
+priv fn item(mut p: Parser, first: u32, vis: ast.Vis, place: Place, depth: u32) -> ast.Id<ast.Item> {
+    let _ = enter(mut p, depth)
+    let mark = p.b.mark()
+    if p.kind is .Async | .Unsafe | .Extern || (p.kind == .Const && peek(p) is .Fn | .Async | .Unsafe | .Extern) {
+        if !modifiers(mut p) { return p.b.error(mark, first, last(p)) }
+    }
+    if place != .Free && !(p.kind is .Fn | .Const | .Type | .Static | .Eof) { give_up(mut p, .ExpectedItem) }
+    let token = p.at
+    match p.kind {
+        .Fn => {
+            let _ = bump(mut p)
+            fn_item(mut p, head(mut p, first, vis, token), place, depth)
+        }
+        .Struct => {
+            let _ = bump(mut p)
+            struct_item(mut p, head(mut p, first, vis, token), depth)
+        }
+        .Enum => {
+            let _ = bump(mut p)
+            enum_item(mut p, head(mut p, first, vis, token), depth)
+        }
+        .Trait => {
+            let _ = bump(mut p)
+            trait_item(mut p, head(mut p, first, vis, token), depth)
+        }
+        .Impl => {
+            if vis != .Private { report(mut p, first, first, .PubPlace) }
+            impl_item(mut p, depth)
+        }
+        .Type => {
+            let _ = bump(mut p)
+            type_alias(mut p, head(mut p, first, vis, token), depth)
+        }
+        .Const | .Static => {
+            if p.kind == .Static { report(mut p, token, token, .Static) }
+            let _ = bump(mut p)
+            if p.kind == .Mut && p.kinds[token.to_u64()] == .Static { let _ = bump(mut p) }
+            const_item(mut p, first, vis, token, depth)
+        }
+        .Use => {
+            let _ = bump(mut p)
+            let tree = use_tree(mut p, depth + 1)
+            p.b.use_item(first, vis, token, tree, end_item(mut p))
+        }
+        .Mod => mod_item(mut p, first, false)
+        _ => {
+            give_up(mut p, .ExpectedItem)
+            p.b.error(mark, std.num.min(first, last(p)), last(p))
+        }
+    }
+}
+
+/// `async`, `unsafe`, `extern "C"` and `const` in front of an item. Gives whether an item comes after them.
+@cold
+priv fn modifiers(mut p: Parser) -> bool {
+    while p.kind is .Async | .Unsafe | .Extern | .Const {
+        if p.kind == .Const && peek(p) is .Ident | .Underscore { return true }
+        let code: Error.Code = match p.kind { .Async => .Async, .Unsafe => .Unsafe, _ => .Unsupported }
+        let is_extern = p.kind == .Extern
+        let token = bump(mut p)
+        if is_extern && p.kind == .Str { let _ = bump(mut p) }
+        report(mut p, token, last(p), code)
+        if is_extern {
+            // `extern "C" {}` and `extern crate name;`
+            if p.kind == .OpenBrace {
+                skip_group(mut p)
+                return false
+            }
+            if p.kind == .Crate {
+                while p.kind is .Crate | .Ident { let _ = bump(mut p) }
+                let _ = end_item(mut p)
+                return false
+            }
+        }
+    }
+    true
+}
+
+/// The name after the keyword `token`.
+priv fn head(mut p: Parser, first: u32, vis: ast.Vis, token: u32) -> ast.Head {
+    ast.Head { first, vis, token, name: name(mut p).name }
+}
+
+/// The `;` after an item.
+priv fn end_item(mut p: Parser) -> u32 {
+    if p.kind == .Semi { return bump(mut p) }
+    let _ = missing_semi(mut p, .ExpectedSemi)
+    last(p)
+}
+
+/// `fn name<T>(params) -> T where .. { .. }`, from the `<` on. A declaration ends in `;`.
+priv fn fn_item(mut p: Parser, head: ast.Head, place: Place, depth: u32) -> ast.Id<ast.Item> {
+    let type_params = type_params(mut p, depth + 1)
+    let impls = p.allows_impl
+    p.allows_impl = true
+    let params = p.b.open<ast.Param>()
+    if p.kind == .OpenParen {
+        let open = bump(mut p)
+        let can_be_self = place != .Free
+        while more(p, .CloseParen) {
+            param(mut p, params, can_be_self, depth + 1)
+            can_be_self = false
+            separate(mut p, open, .CloseParen)
+        }
+        let _ = close(mut p, open, .CloseParen)
+    } else { give_up(mut p, .ExpectedOpenParen) }
+    let result: Option<ast.Id<ast.Type>> = .None
+    if p.kind is .Arrow | .Colon | .FatArrow {
+        if p.kind != .Arrow { report(mut p, p.at, p.at, .ExpectedArrow) }
+        let _ = bump(mut p)
+        result = .Some(type_(mut p, depth + 1))
+    }
+    p.allows_impl = false
+    let predicates = where_clause(mut p, depth + 1)
+    let inside: ast.Body = if p.kind == .Semi { .None(bump(mut p)) } else { .Block(body(mut p, depth + 1)) }
+    p.allows_impl = impls
+    p.b.fn_item(head, type_params, params, result, predicates, inside)
+}
+
+/// `pat: T`, or a kind of `self`.
+priv fn param(mut p: Parser, params: ast.Pending<ast.Param>, can_be_self: bool, depth: u32) {
+    if p.kind is .Pound | .DocOuter | .DocInner {
+        stray_attributes(mut p)
+        if p.lost { return }
+    }
+    if p.kind is .SelfValue | .And | .Mut {
+        if receiver(mut p) is .Some(id) {
+            let token = last(p)
+            if !can_be_self { report(mut p, token, token, .SelfPlace) }
+            if p.kind == .Colon {
+                // `self: T`
+                let mark = p.b.mark()
+                let colon = bump(mut p)
+                let _ = type_(mut p, depth)
+                p.b.rewind(mark)
+                report(mut p, colon, last(p), .Unsupported)
+            }
+            p.b.add(params, id)
+            return
+        }
+    }
+    let first = p.at
+    let pat = single_pat(mut p, depth)
+    if p.kind == .Colon {
+        let colon = bump(mut p)
+        let ty = type_(mut p, depth)
+        p.b.add(params, p.b.param(pat, colon, ty))
+        return
+    }
+    if p.kind is .Comma | .CloseParen { report(mut p, first, last(p), .ParamType) } else { give_up(mut p, .ExpectedColon) }
+    let ty = missing_type(mut p)
+    p.b.add(params, p.b.param(pat, last(p), ty))
+}
+
+/// `self`, `mut self`, `&self` and `&mut self`. Takes nothing if it is something else.
+priv fn receiver(mut p: Parser) -> Option<ast.Id<ast.Param>> {
+    let at = p.at.to_u64()
+    let has_ref = p.kind == .And
+    if has_ref { at += 1 }
+    let has_lifetime = has_ref && p.kinds[at] == .Label
+    if has_lifetime { at += 1 }
+    let is_mut = p.kinds[at] == .Mut
+    if is_mut { at += 1 }
+    if p.kinds[at] != .SelfValue || p.kinds[at + 1] == .ColonColon { return .None }
+    let first = p.at
+    if has_ref { let _ = bump(mut p) }
+    if has_lifetime { lifetime(mut p) }
+    if is_mut { let _ = bump(mut p) }
+    let token = bump(mut p)
+    if has_ref && is_mut && p.is_builtin_impl { report(mut p, first, token, .BuiltinMutSelf) }
+    .Some(p.b.receiver(if has_ref { if is_mut { .RefMut } else { .Ref } } else if is_mut { .MutValue } else { .Value }, token))
+}
+
+/// From the `<` on: `struct Agent<T> { .. }`, `struct Pair(A, B);` or `struct Unit;`.
+priv fn struct_item(mut p: Parser, head: ast.Head, depth: u32) -> ast.Id<ast.Item> {
+    let type_params = type_params(mut p, depth + 1)
+    let predicates = where_clause(mut p, depth + 1)
+    // A tuple struct has its `where` after the fields.
+    if p.kind == .OpenParen && predicates is .None {
+        let list = p.b.open<ast.Field>()
+        let _ = tuple_fields(mut p, list, false, depth)
+        predicates = where_clause(mut p, depth + 1)
+        return p.b.struct_item(head, type_params, predicates, .Tuple, list, end_item(mut p))
+    }
+    let list = p.b.open<ast.Field>()
+    if p.kind == .Semi { return p.b.struct_item(head, type_params, predicates, .Unit, list, bump(mut p)) }
+    let .Some(open) = open_list(mut p) else { return p.b.struct_item(head, type_params, predicates, .Unit, list, last(p)) }
+    let end = named_fields(mut p, open, list, false, depth)
+    p.b.struct_item(head, type_params, predicates, .Named, list, end)
+}
+
+/// `pub name: T }` after the `{`. Gives the token of the `}`.
+priv fn named_fields(mut p: Parser, open: u32, fields: ast.Pending<ast.Field>, is_variant: bool, depth: u32) -> u32 {
+    while more(p, .CloseBrace) {
+        if ends_list(p, open) { return end_early(mut p, open) }
+        let list = p.b.mark()
+        let attributes = p.b.open<ast.Attribute>()
+        if p.kind is .Pound | .DocOuter | .DocInner && !field_attributes(mut p, attributes) {
+            p.b.rewind(list)
+            break
+        }
+        let first = p.at
+        let vis = visibility(mut p)
+        if is_variant && vis != .Private { report(mut p, first, first, .PubPlace) }
+        let Named { token, name } = name(mut p)
+        if p.kind == .Colon { let _ = bump(mut p) } else { give_up(mut p, .ExpectedColon) }
+        let ty = type_(mut p, depth + 1)
+        p.b.add(fields, p.b.with_attributes(attributes, p.b.field_def(first, vis, token, name, ty)))
+        separate(mut p, open, .CloseBrace)
+    }
+    close(mut p, open, .CloseBrace)
+}
+
+/// `(pub T, U)`. Gives the token of the `)`.
+priv fn tuple_fields(mut p: Parser, fields: ast.Pending<ast.Field>, is_variant: bool, depth: u32) -> u32 {
+    let open = bump(mut p)
+    while more(p, .CloseParen) {
+        let list = p.b.mark()
+        let attributes = p.b.open<ast.Attribute>()
+        if p.kind is .Pound | .DocOuter | .DocInner && !field_attributes(mut p, attributes) {
+            p.b.rewind(list)
+            break
+        }
+        let first = p.at
+        let vis = visibility(mut p)
+        if is_variant && vis != .Private { report(mut p, first, first, .PubPlace) }
+        let ty = type_(mut p, depth + 1)
+        let field = if vis == .Private { ty.as_field() } else { p.b.tuple_field_def(first, vis, ty) }
+        p.b.add(fields, p.b.with_attributes(attributes, field))
+        separate(mut p, open, .CloseParen)
+    }
+    close(mut p, open, .CloseParen)
+}
+
+/// Gives whether there is a field or variant after them.
+priv fn field_attributes(mut p: Parser, list: ast.Pending<ast.Attribute>) -> bool {
+    if p.kind == .DocInner { stray_attributes(mut p) }
+    let found = attributes(mut p, list)
+    if p.lost { return false }
+    if p.kind is .CloseBrace | .CloseParen | .Eof {
+        wrong_attributes(mut p, found)
+        return false
+    }
+    if found.derive is .Some(token) { report(mut p, token, token, .AttributePlace) }
+    true
+}
+
+priv fn enum_item(mut p: Parser, head: ast.Head, depth: u32) -> ast.Id<ast.Item> {
+    let type_params = type_params(mut p, depth + 1)
+    let predicates = where_clause(mut p, depth + 1)
+    let variants = p.b.open<ast.Variant>()
+    let .Some(open) = open_list(mut p) else { return p.b.enum_item(head, type_params, predicates, variants, last(p)) }
+    while more(p, .CloseBrace) {
+        if ends_list(p, open) { return p.b.enum_item(head, type_params, predicates, variants, end_early(mut p, open)) }
+        let list = p.b.mark()
+        let attributes = p.b.open<ast.Attribute>()
+        if p.kind is .Pound | .DocOuter | .DocInner && !field_attributes(mut p, attributes) {
+            p.b.rewind(list)
+            break
+        }
+        if p.kind == .Pub {
+            report(mut p, p.at, p.at, .PubPlace)
+            let _ = visibility(mut p)
+        }
+        let Named { token, name } = name(mut p)
+        let id = if p.kind is .OpenParen | .OpenBrace {
+            let kind: ast.FieldsKind = if p.kind == .OpenParen { .Tuple } else { .Named }
+            let fields = p.b.open<ast.Field>()
+            let end = if kind == .Tuple { tuple_fields(mut p, fields, true, depth) } else { named_fields(mut p, bump(mut p), fields, true, depth) }
+            p.b.variant_with(token, name, kind, fields, end)
+        } else { p.b.variant(token, name) }
+        p.b.add(variants, p.b.with_attributes(attributes, id))
+        if p.kind == .Eq {
+            // `Common = 1`
+            let equals = bump(mut p)
+            let mark = p.b.mark()
+            let _ = expr(mut p, 0, depth + 1)
+            p.b.rewind(mark)
+            report(mut p, equals, last(p), .Unsupported)
+        }
+        separate(mut p, open, .CloseBrace)
+    }
+    let end = close(mut p, open, .CloseBrace)
+    p.b.enum_item(head, type_params, predicates, variants, end)
+}
+
+/// `: A + B`, if it is there.
+priv fn super_bounds(mut p: Parser, depth: u32) -> Option<ast.Id<ast.Bounds>> {
+    if p.kind != .Colon { return .None }
+    let colon = bump(mut p)
+    let list = p.b.open<ast.Path>()
+    bounds(mut p, list, depth + 1)
+    .Some(p.b.bounds(colon, list))
+}
+
+priv fn trait_item(mut p: Parser, head: ast.Head, depth: u32) -> ast.Id<ast.Item> {
+    let type_params = type_params(mut p, depth + 1)
+    let bounds = super_bounds(mut p, depth)
+    let predicates = where_clause(mut p, depth + 1)
+    let items = p.b.open<ast.Item>()
+    let end = inner_items(mut p, items, .Trait, depth)
+    p.b.trait_item(head, type_params, bounds, predicates, items, end)
+}
+
+/// `impl<T> Usable for Agent<T> where .. { .. }`
+priv fn impl_item(mut p: Parser, depth: u32) -> ast.Id<ast.Item> {
+    let token = bump(mut p)
+    // `impl <T as Storage>::Item {}` is for a type that starts with `<`.
+    let has_params = p.kind == .Lt && (peek(p) is .Gt | .Label | .Const | .Pound || (peek(p) == .Ident && peek_second(p) is .Gt | .Comma | .Colon | .Eq))
+    let type_params = if has_params { type_params(mut p, depth + 1) } else { Option<ast.Id<ast.TypeParams>>.None }
+    if p.kind == .Bang && !(peek(p) is .OpenBrace | .For | .Where) {
+        // `impl !Send for Agent {}`
+        report(mut p, p.at, p.at, .Unsupported)
+        let _ = bump(mut p)
+    }
+    let mark = p.b.mark()
+    let first = p.at
+    let ty = type_(mut p, depth + 1)
+    let of_trait: Option<ast.Id<ast.Path>> = .None
+    if p.kind == .For {
+        of_trait = .Some(match p.b.get(ty) {
+            .Path(path) if !(p.kinds[first.to_u64()] is .Lt | .Shl) => path
+            _ => {
+                report(mut p, first, last(p), .ExpectedTrait)
+                p.b.error(mark, first, last(p))
+            }
+        })
+        let _ = bump(mut p)
+        ty = type_(mut p, depth + 1)
+    }
+    let predicates = where_clause(mut p, depth + 1)
+    let around = p.is_builtin_impl
+    p.is_builtin_impl = is_builtin(p, ty)
+    let items = p.b.open<ast.Item>()
+    let end = inner_items(mut p, items, if of_trait is .None { .Impl } else { .TraitImpl }, depth)
+    p.is_builtin_impl = around
+    p.b.impl_item(token, type_params, of_trait, ty, predicates, items, end)
+}
+
+/// The items of a trait or `impl`, with the brackets. Gives the token of the `}`.
+priv fn inner_items(mut p: Parser, items: ast.Pending<ast.Item>, place: Place, depth: u32) -> u32 {
+    let .Some(open) = open_list(mut p) else { return last(p) }
+    while more(p, .CloseBrace) {
+        if !(p.kind is .Fn | .Pub | .Type | .Const | .Pound | .DocOuter | .DocInner | .Semi | .Async | .Unsafe | .Extern | .Static | .Mod) && is_after(p, open) { return end_early(mut p, open) }
+        let start = p.at
+        p.stmt = start
+        if p.kind == .DocInner {
+            stray_attributes(mut p)
+            if !more(p, .CloseBrace) { break }
+        }
+        let mark = p.b.mark()
+        let list = p.b.open<ast.Attribute>()
+        if p.kind is .Pound | .DocOuter {
+            let found = attributes(mut p, list)
+            if p.kind == .CloseBrace {
+                wrong_attributes(mut p, found)
+                p.b.rewind(mark)
+                break
+            }
+            if found.derive is .Some(token) { report(mut p, token, token, .AttributePlace) }
+        }
+        let first = p.at
+        let vis = visibility(mut p)
+        if vis != .Private && place != .Impl { report(mut p, first, first, .PubPlace) }
+        let id = item(mut p, first, vis, place, depth + 1)
+        p.b.add(items, p.b.with_attributes(list, id))
+        if p.skipped is .Some(_) { wrong_skip(mut p) }
+        if p.lost {
+            let _ = skip(mut p, .Block)
+            take_one(mut p, start)
+            if p.kind == .Semi { let _ = bump(mut p) }
+        }
+    }
+    close(mut p, open, .CloseBrace)
+}
+
+/// `type Name<T>: A = B where ..;`. In a trait it has no type.
+priv fn type_alias(mut p: Parser, head: ast.Head, depth: u32) -> ast.Id<ast.Item> {
+    let type_params = type_params(mut p, depth + 1)
+    let bounds = super_bounds(mut p, depth)
+    let ty: Option<ast.Id<ast.Type>> = .None
+    if p.kind == .Eq {
+        let _ = bump(mut p)
+        ty = .Some(type_(mut p, depth + 1))
+    }
+    let predicates = where_clause(mut p, depth + 1)
+    p.b.type_alias(head, type_params, bounds, ty, predicates, end_item(mut p))
+}
+
+/// `const NAME: T = value;`, from the name on. A declaration has no value.
+priv fn const_item(mut p: Parser, first: u32, vis: ast.Vis, token: u32, depth: u32) -> ast.Id<ast.Item> {
+    let named = if p.kind == .Underscore {
+        let name = word(mut p)
+        Named { token: bump(mut p), name }
+    } else { name(mut p) }
+    let ty: Option<ast.Id<ast.Type>> = .None
+    if p.kind == .Colon {
+        let _ = bump(mut p)
+        ty = .Some(type_(mut p, depth + 1))
+    } else if p.kind is .Eq | .Semi { report(mut p, named.token, named.token, .ConstType) } else { give_up(mut p, .ExpectedColon) }
+    let value: Option<ast.Id<ast.Expr>> = .None
+    if p.kind == .Eq {
+        let _ = bump(mut p)
+        value = .Some(expr(mut p, 0, depth + 1))
+    }
+    p.b.const_item(ast.Head { first, vis, token, name: named.name }, ty, value, end_item(mut p))
+}
+
+/// `mod name;` and `mod name { .. }`, which aren't needed. Leaves out everything inside.
+@cold
+priv fn mod_item(mut p: Parser, first: u32, is_reported: bool) -> ast.Id<ast.Item> {
+    let mark = p.b.mark()
+    let token = bump(mut p)
+    if p.kind == .Ident { let _ = bump(mut p) }
+    if !is_reported { report(mut p, token, last(p), .Mod) }
+    if p.kind == .OpenBrace { skip_group(mut p) } else { let _ = end_item(mut p) }
+    p.b.error(mark, first, last(p))
+}
+
+priv fn use_tree(mut p: Parser, depth: u32) -> ast.Id<ast.UseTree> {
+    let _ = enter(mut p, depth)
+    if p.kind == .Star { return p.b.use_glob(.None, bump(mut p)) }
+    if p.kind == .OpenBrace { return use_group(mut p, .None, depth) }
+    let path = path(mut p, .Plain, depth)
+    if p.kind == .ColonColon {
+        let _ = bump(mut p)
+        return if p.kind == .Star { p.b.use_glob(.Some(path), bump(mut p)) } else { use_group(mut p, .Some(path), depth) }
+    }
+    if p.kind != .As { return path.as_use() }
+    let _ = bump(mut p)
+    let Named { token, name } = if p.kind == .Underscore {
+        let name = word(mut p)
+        Named { token: bump(mut p), name }
+    } else { name(mut p) }
+    if p.lost { return path.as_use() }
+    p.b.use_rename(path, token, name)
+}
+
+/// `{a, b}`
+priv fn use_group(mut p: Parser, path: Option<ast.Id<ast.Path>>, depth: u32) -> ast.Id<ast.UseTree> {
+    let open = bump(mut p)
+    let trees = p.b.open<ast.UseTree>()
+    while more(p, .CloseBrace) {
+        let tree = use_tree(mut p, depth + 1)
+        p.b.add(trees, tree)
+        separate(mut p, open, .CloseBrace)
+    }
+    p.b.use_group(path, open, trees, close(mut p, open, .CloseBrace))
+}
+
+/// What the attributes in front of something say, as far as it matters here.
+@derive(Copy)
+priv struct Attributes {
+    /// From the first token to the last of the first doc comment, and of the first other attribute.
+    doc: Option<(u32, u32)> = .None
+    other: Option<(u32, u32)> = .None
+    /// The tokens of these names.
+    derive: Option<u32> = .None
+    copy: Option<u32> = .None
+    has_clone: bool = false
+    /// Is for tests, which is an error already.
+    is_test: bool = false
+}
+
+/// `///` lines and `#[..]`.
+priv fn attributes(mut p: Parser, list: ast.Pending<ast.Attribute>) -> Attributes {
+    let found = Attributes {}
+    loop {
+        let first = p.at
+        if p.kind == .DocOuter {
+            while p.kind == .DocOuter { let _ = bump(mut p) }
+            if found.doc is .None { found.doc = .Some((first, last(p))) }
+            p.b.add(list, p.b.doc(first, last(p)))
+        } else if p.kind == .Pound {
+            let was_test = found.is_test
+            found.is_test = false
+            let _ = bump(mut p)
+            if p.kind == .Bang {
+                report(mut p, first, p.at, .InnerAttribute)
+                let _ = bump(mut p)
+            }
+            if p.kind != .OpenBracket {
+                give_up(mut p, .ExpectedName)
+                return found
+            }
+            let open = bump(mut p)
+            let inside = meta(mut p, mut found, .None, 1)
+            let end = close(mut p, open, .CloseBracket)
+            p.b.add(list, p.b.attribute(first, inside, end))
+            if found.is_test { report(mut p, first, end, .TestAttribute) }
+            found.is_test = found.is_test || was_test
+            if found.other is .None { found.other = .Some((first, end)) }
+        } else { return found }
+    }
+}
+
+/// What is in `#[..]`. `of` is the name of the outermost list around it, or `Missing` if that isn't a known one.
+priv fn meta(mut p: Parser, mut found: Attributes, of: Option<names.Word>, depth: u32) -> ast.Id<ast.Meta> {
+    let _ = enter(mut p, depth)
+    if p.kind != .Ident || !(peek(p) is .Eq | .OpenParen) {
+        let first = p.at
+        let path = path(mut p, .Plain, depth)
+        if p.b.get(path) is .Name(name) { meta_name(mut p, mut found, of, first, name) }
+        return path.as_meta()
+    }
+    let token = p.at
+    let name = word(mut p)
+    let _ = bump(mut p)
+    if p.kind == .Eq {
+        let _ = bump(mut p)
+        let value = literal_value(mut p)
+        return p.b.meta_value(token, name, value)
+    }
+    let word = name.word()
+    if of is .None {
+        if word is .Some(.Derive) { found.derive = .Some(token) }
+        if word is .Some(.ShouldPanic) { found.is_test = true }
+    }
+    let open = bump(mut p)
+    let items = p.b.open<ast.Meta>()
+    while more(p, .CloseParen) {
+        let item = meta(mut p, mut found, .Some(of ?? word ?? .Missing), depth + 1)
+        p.b.add(items, item)
+        separate(mut p, open, .CloseParen)
+    }
+    p.b.meta_list(token, name, items, close(mut p, open, .CloseParen))
+}
+
+/// A name alone in an attribute, or in the list `of` in one.
+priv fn meta_name(mut p: Parser, mut found: Attributes, of: Option<names.Word>, token: u32, name: names.Name) {
+    let word = name.word()
+    match of {
+        .None => if word is .Some(.Test | .ShouldPanic) { found.is_test = true }
+        .Some(.Cfg) => if word is .Some(.Test) { found.is_test = true }
+        .Some(.Derive) => match word {
+            .Some(.Copy) => found.copy = .Some(token)
+            .Some(.Clone) => found.has_clone = true
+            .Some(.Eq | .PartialEq) => {}
+            _ => if !p.lost && p.kinds[token.to_u64()] == .Ident { report(mut p, token, token, .UnsupportedDerive) }
+        }
+        _ => {}
+    }
+}
+
+/// Those in front of an item that starts at the next token.
+priv fn check_attributes(mut p: Parser, found: Attributes) {
+    if found.derive is .Some(token) { if !(p.kind is .Struct | .Enum) { report(mut p, token, token, .AttributePlace) } }
+    if found.copy is .Some(token) { if !found.has_clone { report(mut p, token, token, .CopyWithoutClone) } }
+}
+
+/// What comes after them can't have any.
+@cold
+priv fn wrong_attributes(mut p: Parser, found: Attributes) {
+    if found.doc is .Some((first, last)) { report(mut p, first, last, .DocWithoutItem) }
+    if found.other is .Some((first, last)) { if !found.is_test { report(mut p, first, last, .AttributePlace) } }
+}
+
+/// Leaves out attributes and doc comments where there can't be any.
+@cold
+priv fn stray_attributes(mut p: Parser) {
+    if p.kind == .DocInner {
+        let first = p.at
+        while p.kind == .DocInner { let _ = bump(mut p) }
+        report(mut p, first, last(p), .InnerDocPlace)
+    }
+    let mark = p.b.mark()
+    let list = p.b.open<ast.Attribute>()
+    let found = attributes(mut p, list)
+    p.b.rewind(mark)
+    wrong_attributes(mut p, found)
+    if ends_expr(p.kind) {
+        // There is nothing after them, which isn't another mistake.
+        get_lost(mut p)
+    }
+}

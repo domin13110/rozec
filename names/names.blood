@@ -36,11 +36,26 @@ priv const FIRST_SLOTS: u64 = 1024
 /// Keeps the first `len` bytes of a word.
 priv const KEEP: [u64; 9] = [0, 0xFF, 0xFFFF, 0xFF_FFFF, 0xFFFF_FFFF, 0xFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF, 0xFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF]
 
+/// Starts with every `Word`.
 pub fn Names.new() -> Names {
+    let names = without_words()
+    for i in 0..WORDS { names.add(text_of(std.arena.Ordinal.of(i)), 0) }
+    names
+}
+
+priv fn without_words() -> Names {
     Names { text: Vec.filled(PADDING, 0), ends: [], slots: Vec.filled(FIRST_SLOTS, Slot { hash: 0, name: 0 }) }
 }
 
+/// Moves the table out, for code that has to own it for a while. What is left can't be used until the table is put back.
+pub fn Names.take(mut names: Names) -> Names { std.mem.replace(mut names, Names { text: [], ends: [], slots: [] }) }
+
 pub fn Names.len(names: Names) -> u64 { names.ends.len() }
+
+/// The bytes of heap that the table holds.
+pub fn Names.heap(names: Names) -> u64 {
+    names.text.cap() + names.ends.cap() * std.mem.size_of<u32>() + names.slots.cap() * std.mem.size_of<Slot>()
+}
 
 pub fn Names.text(names: Names, name: Name) -> [u8] {
     let i = name.id.to_u64()

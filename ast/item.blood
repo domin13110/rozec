@@ -38,7 +38,7 @@ pub enum Item {
     Impl { type_params: List<TypeParam>, of_trait: Option<Id<Path>>, ty: Id<Type>, predicates: List<Predicate>, items: List<Item> }
     /// Also the associated types of traits, which can have bounds and no type.
     TypeAlias { vis: Vis, name: names.Name, type_params: List<TypeParam>, bounds: List<Path>, ty: Option<Id<Type>>, predicates: List<Predicate> }
-    /// A declaration has no value. Without a type it is an error, which the type checker reports with the right type.
+    /// A declaration has no value. Without a type it is an error, which the parser reports.
     Const { vis: Vis, name: names.Name, ty: Option<Id<Type>>, value: Option<Id<Expr>> }
     Use { vis: Vis, tree: Id<UseTree> }
     Error
@@ -281,10 +281,14 @@ impl View for Item {
                 let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
                 .Fn { vis, name, type_params, params, result, predicates, body: if kind == .Fn { .Some(Id<Block> { raw: raw - 1 }) } else { .None } }
             }
-            .StructUnit | .StructTuple | .StructNamed => {
+            .StructUnit | .StructNamed => {
                 let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
                 let fields: List<Field> = parts.rest(0)
-                .Struct { vis, name, type_params, predicates, fields: if kind == .StructUnit { .Unit } else if kind == .StructTuple { .Tuple(fields) } else { .Named(fields) } }
+                .Struct { vis, name, type_params, predicates, fields: if kind == .StructUnit { .Unit } else { .Named(fields) } }
+            }
+            .StructTuple => {
+                let fields: List<Field> = parts.rest(if first & HAS_WHERE != 0 { 1 } else { 0 })
+                .Struct { vis, name, type_params, predicates: parts.group(tree, HAS_WHERE, 0), fields: .Tuple(fields) }
             }
             .Enum => {
                 let predicates: List<Predicate> = parts.group(tree, HAS_WHERE, 0)
@@ -535,11 +539,12 @@ priv fn item(mut b: Builder, kind: Kind, head: Head, flags: u32, before: Few, fr
 @derive(Copy, Eq)
 pub enum FieldsKind { Unit, Tuple, Named }
 
-/// `last` is the `;` or `}`.
+/// `last` is the `;` or `}`. The `where` of a tuple struct comes after its fields, and that of any other before them.
 pub fn Builder.struct_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, predicates: Option<Id<Where>>, kind: FieldsKind, fields: Pending<Field>, last: u32) -> Id<Item> {
     assert kind != .Unit || b.count(fields) == 0
     let node: Kind = match kind { .Unit => .StructUnit, .Tuple => .StructTuple, .Named => .StructNamed }
-    item(mut b, node, head, flag(type_params, HAS_TYPE_PARAMS) | flag(predicates, HAS_WHERE), and(and(FEW, type_params), predicates), fields.from, FEW, last)
+    let (before, after) = if kind == .Tuple { (and(FEW, type_params), and(FEW, predicates)) } else { (and(and(FEW, type_params), predicates), FEW) }
+    item(mut b, node, head, flag(type_params, HAS_TYPE_PARAMS) | flag(predicates, HAS_WHERE), before, fields.from, after, last)
 }
 
 pub fn Builder.enum_item(mut b: Builder, head: Head, type_params: Option<Id<TypeParams>>, predicates: Option<Id<Where>>, variants: Pending<Variant>, close: u32) -> Id<Item> {

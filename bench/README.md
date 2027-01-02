@@ -1,7 +1,7 @@
 # Benchmarks
 
 The corpus is generated from `research/langauge_examples` and rustc's source, and not in git. [rustc_ref/README.md](rustc_ref/README.md)
-says how to build the rustc reference and write `common.roze`, `real.roze` and `rust.rs` in `bench/corpus/`.
+says how to build the rustc reference and write `common.roze`, `varied.roze`, `real.roze` and `rust.rs` in `bench/corpus/`.
 
 ## Lexer
 
@@ -36,25 +36,29 @@ Blood checks array bounds like Rust. It also checks overflow, which rustc ships 
 the block loop (`@overflow(wrap)`), whose bit tricks wrap on purpose.
 Run nothing else meanwhile: on a shared machine the same binary can take 1.5 times as long.
 
-## Syntax tree
+## Parser
 
 ```sh
-blood run --release bench.ast.main
+blood run --release bench.parser.main              # common.roze, varied.roze and real.roze
+blood run --release bench.parser.main -- FILE...   # other files
 ```
 
-**The tree is synthetic**, as there is no parser to make a real one. `ast.blood` has a small grammar whose choices are
-as frequent as the nodes that `rustc_ref count` finds in `common.roze`, and makes as many nodes as `common.roze`
-should have, 331,000. The choices are random, which is harder for the branch predictor than real code, and much harder
-than `common.roze`: that repeats the same 4,000 nodes 81 times, which also makes rustc's walk over it fast.
-It runs 200 times:
+Each file is read once, and then 200 times:
 
-- `build`: makes the tree with `ast.Builder`, as a parser would. Most of this time is the grammar itself.
-- `walk`: visits every node in source order, each before its children (`Tree.walk`).
-- `all`: visits every node, children first (`Tree.all`).
-- `read`: `walk`, and turns each node into its enum with `Tree.get`, as a pass over the tree does.
+- `parse`: source to syntax tree, like `rustc_ref parse`. Lexes, makes a new table of names, and parses. `lexing` and `parsing` are
+  the two parts of it. Giving names their ids is a part of `parsing`.
+- `walk`: visits every node of the tree in source order (`Tree.walk`).
+- `read`: the same, and turns each node into its enum with `Tree.get`, as a pass over the tree does.
 
-`heap` is the capacity of the arrays, mostly decided by `Builder.new` from the number of tokens. Compare `heap`, `walk` and
-`read` with `rustc_ref walk`, which visits the real `ast::Crate` of `common.roze`. rustc's visitor matches on every node
-to find its children. `walk` uses a table for that, so for a pass that looks at the nodes `read` is the fairer number. One node isn't the same on both sides: rustc has 450,360 for that file, because a
-name as an expression is an `Expr` with a `PathSegment`, and a statement has a node of its own. So compare the
-totals, not only the numbers for each node.
+`heap` is what is held at the end, as the capacity of all arrays: `tree`, `tokens`, which give nodes their places, and `names`. `allocated` and
+`allocs` are all heap that one `parse` asks for, counted by the runtime, including what it frees.
+
+Compare with `rustc_ref parse` and `rustc_ref walk` on the same file:
+
+- `common.roze` repeats the same 21 files, which branch predictors like, on both sides. `varied.roze` is real code that doesn't repeat
+  itself. Both parsers give the same tree for both files, checked by writing them out as text with a tool that isn't in the repo.
+- rustc's `heap` is its tree with the tokens that it keeps for `#[derive]`, and `tree` is without those. It doesn't count the source and its lines.
+- rustc's visitor matches on every node to find its children. `walk` uses a table for that, so `read` is the fairer number.
+- One node isn't the same on both sides: a name as an expression is an `Expr` with a `PathSegment` in rustc, and a statement has a node of its own. So
+  compare the totals, not only the numbers for each node.
+- Blood checks overflow and array bounds. rustc ships without the first, and with PGO.

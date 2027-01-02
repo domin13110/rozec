@@ -41,3 +41,23 @@ Each one says what the code does until Domin decides.
     path, and `[Part]` or `(A, B)` is a list or tuple there. `Option<Part>` without `::` reads as a comparison, as in Rust.
     Should it work?
 20. **A broken statement at the end of a block** counts as its value, so that nobody also reports a missing value.
+
+## Phase 3: parser
+
+21. **`map[0]`.** COMPILER.md has `list[0]` as an error, and the parser reports every index that is just `0`. But with a
+    `HashMap<number, V>`, 0 is a normal key, and only types can tell the two apart. *Now:* an error for maps too, so they need
+    `.get(0)` and `.insert(0, v)`. Better: move this error to the type checker, and keep only `tuple.0` here.
+22. **Own types with the names of Rust's**, such as `struct Box { .. }`, which makes sense in a game. *Now:* `Box`, `Vec`, `String`,
+    `Mutex` and the others are an error wherever they are used as a type or in front of `::`, also when the game has its own.
+23. **Words that Rust reserves and Luau doesn't**, such as `box`, `final`, `type` and `match`. *Now:* an error as a name, also after a dot.
+    `part.r#type` works.
+24. **Type arguments without `::`** in a value, `Stack<str>::new()`. *Now:* an error, as in Rust, which needs `Stack::<str>::new()`.
+25. **`&&` or a `}` at the end of the value of a `let ... else`.** *Now:* an error, as in Rust: `let a = (b && c) else { .. }`.
+26. **Nesting** of more than 500 levels is an error, also in chains: `a + a + ...` with over 500 parts. Luau's own parser stops at 1,000.
+27. **Unknown attributes**, such as `#[inline]`, and a `bridge` with other settings than `paste_name`. *Now:* the parser accepts them. Should
+    they be an error in a later phase?
+28. **`pub let` in a function.** *Now:* an error, as nobody outside can use it.
+29. **Lines without a `;` at the end of a file.** *Now:* fine for the last expression, like at the end of a block.
+30. **One syntax error for each line** of a statement. What comes after a mistake on the same line is often only wrong because of it. *Now:* a second
+    mistake on that line shows up after the first is fixed.
+31. **`#[test]` with anything below it** gives only the error for the attribute. A `mod` under `#[cfg(test)]` is left out without a second error.

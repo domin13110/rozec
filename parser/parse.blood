@@ -1,0 +1,517 @@
+/// The parser: from tokens to `ast.Tree`, by recursive descent, with one token of lookahead and a second or third where
+/// Rust needs it. It never goes back to a token, so it takes linear time.
+///
+/// - parse.blood: the tokens, mistakes and how it goes on after them
+/// - stmt.blood: statements and blocks
+/// - expr.blood: expressions
+/// - pat.blood: patterns
+/// - type.blood: types, paths, bounds and type parameters
+/// - item.blood: functions, structs and other items, and attributes
+///
+/// **Mistakes.** There are two kinds:
+///
+/// - `report` is for something that is clear but wrong, such as `async`. Parsing goes on as if it weren't there.
+/// - `give_up` is for a token that doesn't fit. Until `skip` finds a place to go on, the parser is `lost`: it sees `Eof`
+///   everywhere, so all functions finish quickly with what they have, and no other error is reported. Each function
+///   always gives a node, with an `Error` for what is missing. Lists, conditions and statements are where it goes on,
+///   so what is around a mistake keeps its shape.
+///
+/// **Depth.** Functions that call themselves get a `depth`, one more for each expression, pattern or type inside another.
+/// Chains such as `a + a + a` are a loop here but deep in the tree, so those count too: see `deepest`.
+namespace parser
+
+/// How deep a source can be nested. Luau's own parser stops at 1,000, and the code it gets is about as deep.
+///
+/// A tree is at most 4 times as deep, as one level can be several nodes, such as an arm and its block. So whoever reads a tree
+/// can use functions that call themselves. Parsing takes less than 1 MB of stack.
+pub const MAX_DEPTH: u32 = 500
+
+pub struct Parsed {
+    /// Of the whole source, also when it has errors.
+    pub tree: ast.Tree
+    /// In order of `first`. Those of the lexer aren't repeated.
+    pub errors: Vec<Error>
+}
+
+priv struct Parser {
+    src: [u8]
+    tokens: view lexer.Tokens
+    /// Those of `tokens`.
+    kinds: [lexer.Kind]
+    names: names.Names
+    b: ast.Builder
+    errors: Vec<Error>
+
+    /// Where something starts that the lexer found no end for, such as a text. It swallows the rest of the source.
+    unclosed: Option<u32>
+
+    /// The next token.
+    at: u32
+    /// For `Tokens.next_start`.
+    page: u32
+    /// What `at` is, or what is left of it when the grammar took its first byte, or `Eof` while `lost`.
+    kind: lexer.Kind
+    /// After `give_up` and before the next `skip` that works.
+    lost: bool = false
+    /// Whether the first byte of `at` was taken when it got lost.
+    lost_in_token: bool = false
+
+    /// The deepest level that the expression so far reaches. A chain puts all of its left side one level deeper.
+    deepest: u32 = 0
+    is_too_deep: bool = false
+
+    /// Where the statement starts that is being parsed.
+    stmt: u32 = 0
+    /// The `stmt` with the last `Lifetime` error.
+    lifetime_stmt: Option<u32> = .None
+    /// The first `_` or `..` that has to be on the left of an assignment.
+    skipped: Option<u32> = .None
+    /// The token of the last syntax error, reported or not, and the `stmt` then.
+    failed: Option<(u32, u32)> = .None
+    /// The `{` that were missing. As many `}` are left over, which isn't another mistake.
+    missing_braces: u32 = 0
+    /// There is a `{` or `}` too many or too few, so functions may be in the wrong place.
+    is_unbalanced: bool = false
+    /// There is a `let` in the condition that is being parsed.
+    has_let: bool = false
+    /// Parameters and results can have the type `impl Trait`.
+    allows_impl: bool = false
+    /// The `impl` is for a type that can't be referenced.
+    is_builtin_impl: bool = false
+    /// In a `const` block that gives a type, where types are values.
+    has_type_values: bool = false
+}
+
+/// Parses the source that `tokens` are from. `names` is the table that all files of a compilation share.
+/// Only fails for a file over `ast.MAX_TOKENS`, which has no tree.
+pub fn parse(src: [u8], tokens: lexer.Tokens, mut names: names.Names) -> Parsed fails { ast.TooManyTokens } {
+    let builder = ast.Builder.new(tokens.kinds.len())?
+    let unclosed: Option<u32> = .None
+    for error in tokens.errors { if unclosed is .None && error.end.to_u64() == src.len() { unclosed = .Some(error.start) } }
+    let p = Parser { src, tokens, kinds: tokens.kinds, names: names.take(), b: builder, errors: [], unclosed, at: 0, page: 0, kind: tokens.kinds[0] }
+    let stmts = p.b.open<ast.Stmt>()
+    while p.kind != .Eof { stmt(mut p, stmts, .File, 1) }
+    let eof = tokens.kinds.len().to_u32() - 1
+    // Most likely a function ended up outside of its `impl` because of a bracket.
+    if p.is_unbalanced { p.errors.retain { e => e.code != .SelfPlace } }
+    let Parser { b, names: table, errors, .. } = move p
+    names = move table
+    // Some are only known later, such as a `derive` of the wrong item.
+    if errors.len() > 1 { errors.sort_by { a, b => a.first.cmp(b.first) } }
+    Parsed { tree: b.finish(stmts, eof), errors }
+}
+
+/// Takes the next token and gives its number.
+@inline(always)
+priv fn bump(mut p: Parser) -> u32 {
+    let token = p.at
+    p.at = token + 1
+    p.kind = p.kinds[p.at.to_u64()]
+    token
+}
+
+/// The kind of the token after the next one, which can't be `Eof`.
+@inline
+priv fn peek(p: Parser) -> lexer.Kind { p.kinds[p.at.to_u64() + 1] }
+
+/// The one after that.
+priv fn peek_second(p: Parser) -> lexer.Kind { if peek(p) == .Eof { .Eof } else { p.kinds[p.at.to_u64() + 2] } }
+
+/// The last token that was taken, maybe only in part.
+priv fn last(p: Parser) -> u32 {
+    let in_token = if p.lost { p.lost_in_token } else { is_half(p) == .Half }
+    if in_token || p.at == 0 { p.at } else { p.at - 1 }
+}
+
+@inline
+priv fn eat(mut p: Parser, kind: lexer.Kind) -> bool {
+    if p.kind != kind { return false }
+    let _ = bump(mut p)
+    true
+}
+
+/// Takes only the first byte of the next token, such as the first `>` of `>>`.
+priv fn bump_first(mut p: Parser) -> u32 {
+    let .Some(rest) = p.kind.after_first_byte() else { return bump(mut p) }
+    p.kind = rest
+    p.at
+}
+
+/// Whether the first byte of the next token is taken.
+priv fn is_half(p: Parser) -> ast.Start { if p.kind == p.kinds[p.at.to_u64()] { .Whole } else { .Half } }
+
+/// The id of the name that the next token is.
+@inline
+priv fn word(mut p: Parser) -> names.Name {
+    let start = p.tokens.next_start(p.at.to_u64(), mut p.page)
+    p.names.add(p.src, start.to_u64())
+}
+
+/// A name and its token.
+@derive(Copy)
+priv struct Named {
+    token: u32
+    name: names.Name
+}
+
+/// Where a name has to be.
+@inline
+priv fn name(mut p: Parser) -> Named {
+    if p.kind != .Ident { return wrong_name(mut p) }
+    let name = word(mut p)
+    Named { token: bump(mut p), name }
+}
+
+@cold
+priv fn wrong_name(mut p: Parser) -> Named {
+    if p.kind == .Reserved || (is_keyword(p.kind) && !is_first_on_line(p, p.at)) {
+        if !is_known(mut p) { report(mut p, p.at, p.at, .Reserved) }
+        let name = word(mut p)
+        return Named { token: bump(mut p), name }
+    }
+    give_up(mut p, .ExpectedName)
+    Named { token: gap(p), name: names.Word.Missing.name() }
+}
+
+priv fn is_keyword(kind: lexer.Kind) -> bool {
+    match kind {
+        .As | .Async | .Await | .Break | .Const | .Continue | .Crate | .Dyn | .Else | .Enum | .Extern | .False | .Fn | .For | .If | .Impl | .In
+            | .Let | .Loop | .Match | .Mod | .Move | .Mut | .Pub | .Ref | .Return | .SelfValue | .SelfType | .Static | .Struct | .Super | .Trait
+            | .True | .Type | .Unsafe | .Use | .Where | .While | .Reserved => true
+        _ => false
+    }
+}
+
+/// The token for a node of something that is missing: the last one, if that is in the same statement.
+priv fn gap(p: Parser) -> u32 { std.num.max(last(p), p.stmt) }
+
+priv fn missing_expr(mut p: Parser) -> ast.Id<ast.Expr> { p.b.error(p.b.mark(), gap(p), gap(p)) }
+priv fn missing_path(mut p: Parser) -> ast.Id<ast.Path> { p.b.error(p.b.mark(), gap(p), gap(p)) }
+priv fn missing_pat(mut p: Parser) -> ast.Id<ast.Pat> { p.b.error(p.b.mark(), gap(p), gap(p)) }
+priv fn missing_type(mut p: Parser) -> ast.Id<ast.Type> { p.b.error(p.b.mark(), gap(p), gap(p)) }
+
+/// A mistake that doesn't get in the way of parsing.
+@cold
+priv fn report(mut p: Parser, first: u32, last: u32, code: Error.Code) { p.errors.push(Error { first, last, code }) }
+
+/// The next token doesn't fit.
+@cold
+priv fn give_up(mut p: Parser, code: Error.Code) { give_up_from(mut p, p.at, code) }
+
+/// Same, for a mistake that starts at `first`.
+@cold
+priv fn give_up_from(mut p: Parser, first: u32, code: Error.Code) {
+    if p.lost { return }
+    if code == .Unclosed && p.kinds[first.to_u64()] == .OpenBrace { p.is_unbalanced = true }
+    if !is_known(mut p) { p.errors.push(Error { first, last: p.at, code }) }
+    get_lost(mut p)
+}
+
+priv fn get_lost(mut p: Parser) {
+    p.lost_in_token = is_half(p) == .Half
+    p.lost = true
+    p.kind = .Eof
+}
+
+/// Whether there is an error already that explains why the next token doesn't fit. It is the next one to compare with.
+priv fn is_known(mut p: Parser) -> bool {
+    let before = p.failed
+    p.failed = .Some((p.at, p.stmt))
+    if p.kind == .Unknown { return true }
+    if before is .Some((token, stmt)) {
+        // One in each line of a statement is enough. What comes after a mistake is often wrong because of it.
+        let is_same = stmt == p.stmt || p.kind is .CloseParen | .CloseBracket | .CloseBrace
+        if token == p.at || (is_same && !has_new_line(p, token, p.at)) { return true }
+    }
+    is_lexer_error(p)
+}
+
+/// Whether the lexer has an error between the last token and the end of the next one.
+priv fn is_lexer_error(p: Parser) -> bool {
+    let errors: [lexer.Error] = p.tokens.errors
+    if errors.is_empty() { return false }
+    let here = std.num.max(p.tokens.start(p.at.to_u64()) + 1, p.tokens.end(p.src, p.at.to_u64()))
+    if p.unclosed is .Some(start) { if start < here { return true } }
+    let before = p.tokens.start(last(p).to_u64())
+    // The last one that starts before that.
+    let low: u64 = 0
+    let high = errors.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if errors[middle].start < here { low = middle + 1 } else { high = middle }
+    }
+    low > 0 && errors[low - 1].end >= before
+}
+
+priv fn has_new_line(p: Parser, from: u32, to: u32) -> bool { p.src[p.tokens.start(from.to_u64()).to_u64()..p.tokens.start(to.to_u64()).to_u64()].any { c => c == '\n' } }
+
+/// How many spaces a line starts with, the one that `token` is on. Gives up on long lines, which would take too long.
+priv fn indent(p: Parser, token: u32) -> Option<u64> {
+    let start = p.tokens.start(token.to_u64()).to_u64()
+    let line = start
+    while line > 0 && p.src[line - 1] != '\n' {
+        if start - line == 256 { return .None }
+        line -= 1
+    }
+    let end = line
+    while end < p.src.len() && (p.src[end] == ' ' || p.src[end] == '\t') { end += 1 }
+    .Some(end - line)
+}
+
+/// Whether the next token can't be in a list of fields, variants or arms, and is where the line of its `{` starts, or further
+/// to the left. Then the `}` is missing.
+@inline
+priv fn ends_list(p: Parser, open: u32) -> bool { is_keyword(p.kind) && starts_stmt(p, p.at) && !(p.kind == .Pub) && is_after(p, open) }
+
+/// Whether the next token is the first on its line, and not further to the right than the line of `open`.
+@cold
+priv fn is_after(p: Parser, open: u32) -> bool {
+    if !is_first_on_line(p, p.at) { return false }
+    let .Some(here) = indent(p, p.at) else { return false }
+    let .Some(there) = indent(p, open) else { return false }
+    here <= there
+}
+
+/// The `{` at `open` was never closed, and something after it starts at the next token.
+@cold
+priv fn end_early(mut p: Parser, open: u32) -> u32 {
+    if !is_known(mut p) { report(mut p, open, p.at, .Unclosed) }
+    p.is_unbalanced = true
+    last(p)
+}
+
+/// Whether nothing but spaces is in front of a token on its line.
+priv fn is_first_on_line(p: Parser, token: u32) -> bool {
+    if token == p.at && !p.lost && is_half(p) == .Half { return false }
+    let at = p.tokens.start(token.to_u64()).to_u64()
+    while at > 0 && (p.src[at - 1] == ' ' || p.src[at - 1] == '\t') { at -= 1 }
+    at == 0 || p.src[at - 1] == '\n'
+}
+
+/// Where parsing can go on.
+@derive(Copy, Eq)
+priv enum Stop {
+    /// After the statement: a `;`, a line that starts with a keyword, or the `}` around it.
+    Block
+    /// The same outside of everything, where no bracket can be closed.
+    File
+    /// The `{` after a condition.
+    Brace
+    /// A `,` or this closing bracket, which can also be `>` or `|`.
+    List(lexer.Kind)
+    /// This closing bracket.
+    Close(lexer.Kind)
+    /// The text after a hole in a template.
+    Hole
+}
+
+/// Whether a closing `bracket` is there, maybe as a part of a longer token.
+@inline
+priv fn closes(kind: lexer.Kind, bracket: lexer.Kind) -> bool {
+    kind == bracket || (bracket == .Gt && kind is .Shr | .Ge | .ShrEq) || (bracket == .Or && kind == .OrOr)
+}
+
+/// Keywords that only start an item or `let`, so any `(` or `[` around them was never closed.
+priv fn starts_item(p: Parser, token: u32) -> bool {
+    match p.kinds[token.to_u64()] {
+        .Let | .Struct | .Enum | .Trait | .Use => true
+        .Fn | .Const | .Type => p.kinds[token.to_u64() + 1] == .Ident
+        _ => false
+    }
+}
+
+priv fn starts_stmt(p: Parser, token: u32) -> bool {
+    starts_item(p, token)
+        || p.kinds[token.to_u64()] is .Impl | .Pub | .Mod | .Static | .Pound | .DocOuter | .DocInner | .If | .For | .While | .Loop | .Match | .Return | .Break | .Continue
+}
+
+/// Whether a pattern was in front of this, so that a bracket in it was never closed.
+priv fn ends_pat(p: Parser, kind: lexer.Kind) -> bool { kind == .FatArrow || (kind == .Eq && p.kinds[p.stmt.to_u64()] is .Let | .If | .While) }
+
+/// Goes on with the next token that `stop` allows, and leaves out pairs of brackets on the way. Gives `false`, and stays
+/// `lost`, when something comes first that can't be a part of what it is in.
+@cold
+priv fn skip(mut p: Parser, stop: Stop) -> bool {
+    let from = p.at
+    // The closing brackets of the open ones.
+    let inside: Vec<lexer.Kind> = []
+    let found = false
+    loop {
+        let kind = p.kinds[p.at.to_u64()]
+        if kind == .Eof { break }
+        let depth = inside.len()
+        if depth == 0 {
+            found = match stop {
+                .Block => kind is .Semi | .CloseBrace
+                .File => kind == .Semi
+                .Brace => kind == .OpenBrace
+                .List(close) => kind == .Comma || closes(kind, close)
+                .Close(close) => closes(kind, close)
+                .Hole => kind is .TemplateMiddle | .TemplateTail
+            }
+            if found { break }
+            if ends_pat(p, kind) && stop is .List(.CloseParen | .CloseBracket) | .Close(.CloseParen | .CloseBracket) { break }
+            let is_type_or_closure = stop is .List(.Gt) | .List(.Or) | .Close(.Gt)
+            // `[a b; 3]`
+            let is_len = kind == .Semi && stop is .List(.CloseBracket) | .Close(.CloseBracket) && peek_second(p) == .CloseBracket
+            if (kind == .Semi && !is_len) || (is_type_or_closure && kind is .OpenBrace | .Eq) { break }
+        }
+        let innermost = if depth == 0 { lexer.Kind.Eof } else { inside[depth - 1] }
+        let is_next_stmt = innermost != .CloseBrace && starts_item(p, p.at) && is_first_on_line(p, p.at)
+        if is_next_stmt || (kind == .Semi && innermost == .CloseParen) {
+            leave_brackets(mut inside)
+            if inside.is_empty() && is_next_stmt {
+                found = stop is .Block | .File
+                break
+            }
+            if inside.is_empty() { continue }
+        }
+        if depth == 0 && stop is .Block | .File && starts_stmt(p, p.at) && is_first_on_line(p, p.at) {
+            found = true
+            break
+        }
+        match kind {
+            .OpenParen => inside.push(.CloseParen)
+            .OpenBracket => inside.push(.CloseBracket)
+            .OpenBrace => inside.push(.CloseBrace)
+            .TemplateHead => inside.push(.TemplateTail)
+            .CloseParen | .CloseBracket | .CloseBrace | .TemplateTail => {
+                if kind == .CloseBrace { leave_brackets(mut inside) }
+                let n = inside.len()
+                if n == 0 && depth > 0 { continue }
+                // Another bracket may have been forgotten inside this one.
+                if n > 0 && inside[n - 1] == kind { inside.truncate(n - 1) } else if n > 1 && inside[n - 2] == kind { inside.truncate(n - 2) } else if n == 0 {
+                    let goes_on = match stop {
+                        .Block | .File => true
+                        .Brace => peek(p) == .OpenBrace
+                        .List(.CloseBrace) | .Close(.CloseBrace) => kind != .CloseBrace
+                        _ => false
+                    }
+                    if !goes_on { break }
+                }
+                if inside.is_empty() && kind == .CloseBrace && stop is .Block | .File && is_first_on_line(p, p.at + 1) {
+                    p.at += 1
+                    found = p.kinds[p.at.to_u64()] != .Eof
+                    break
+                }
+            }
+            _ => {}
+        }
+        p.at += 1
+    }
+    if p.at > from { p.lost_in_token = false }
+    if found {
+        p.lost = false
+        p.kind = p.kinds[p.at.to_u64()]
+    }
+    found
+}
+
+/// Drops everything inside the innermost `{`.
+priv fn leave_brackets(mut inside: Vec<lexer.Kind>) {
+    while inside.len() > 0 && inside[inside.len() - 1] != .CloseBrace { inside.truncate(inside.len() - 1) }
+}
+
+/// Whether a list goes on. `separate` has to come after each item.
+@inline
+priv fn more(p: Parser, close: lexer.Kind) -> bool { p.kind != close && p.kind != .Eof }
+
+/// Takes the `,` after an item of a list, unless the list ends there.
+@inline
+priv fn separate(mut p: Parser, open: u32, close: lexer.Kind) {
+    if p.kind == .Comma {
+        let _ = bump(mut p)
+    } else if p.kind != close { wrong_separator(mut p, open, close) }
+}
+
+@cold
+priv fn wrong_separator(mut p: Parser, open: u32, close: lexer.Kind) {
+    if closes(p.kind, close) { return }
+    if !p.lost {
+        let ends = ends_pat(p, p.kind) || p.kind is .Eof | .Semi | .CloseParen | .CloseBracket | .CloseBrace | .TemplateMiddle | .TemplateTail
+        let is_new_line = !ends && is_first_on_line(p, p.at)
+        if is_new_line && !starts_item(p, p.at) {
+            // Only the `,` is missing.
+            if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedComma) }
+            return
+        }
+        if ends || is_new_line { give_up_from(mut p, open, .Unclosed) } else { give_up(mut p, .ExpectedComma) }
+    }
+    if skip(mut p, .List(close)) { let _ = eat(mut p, .Comma) }
+}
+
+/// Takes the closing bracket for the one at `open`, and gives its token.
+@inline
+priv fn close(mut p: Parser, open: u32, bracket: lexer.Kind) -> u32 {
+    if p.kind == bracket { return bump(mut p) }
+    wrong_close(mut p, open, bracket)
+}
+
+@cold
+priv fn wrong_close(mut p: Parser, open: u32, bracket: lexer.Kind) -> u32 {
+    if !closes(p.kind, bracket) {
+        give_up_from(mut p, open, .Unclosed)
+        if !skip(mut p, .Close(bracket)) { return last(p) }
+    }
+    bump_first(mut p)
+}
+
+/// Takes the `{` of a body, and gives its token. Gives nothing if there is no body.
+priv fn open_brace(mut p: Parser) -> Option<u32> { if p.kind == .OpenBrace { .Some(bump(mut p)) } else { missing_brace(mut p) } }
+
+@cold
+priv fn missing_brace(mut p: Parser) -> Option<u32> {
+    if !p.lost && p.kind != .Eof && is_first_on_line(p, p.at) {
+        if indent(p, p.at) is .Some(here) {
+            if indent(p, p.stmt) is .Some(outside) {
+                if here > outside {
+                    // The body is there, only without its `{`.
+                    if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedBlock) }
+                    p.is_unbalanced = true
+                    return .Some(last(p))
+                }
+            }
+        }
+    }
+    give_up(mut p, .ExpectedBlock)
+    if skip(mut p, .Brace) { return .Some(bump(mut p)) }
+    p.missing_braces += 1
+    p.is_unbalanced = true
+    .None
+}
+
+/// Same for a body that can't have another `{` in it right away.
+priv fn open_list(mut p: Parser) -> Option<u32> {
+    let open = open_brace(mut p)
+    if p.kind == .OpenBrace {
+        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedName) }
+        let _ = bump(mut p)
+    }
+    open
+}
+
+/// At the start of each function that can call itself. Gives `false` if that is too deep. Then the parser is `lost`.
+@inline
+priv fn enter(mut p: Parser, depth: u32) -> bool {
+    if depth > MAX_DEPTH {
+        too_deep(mut p)
+        return false
+    }
+    if depth > p.deepest { p.deepest = depth }
+    true
+}
+
+/// Puts everything since `deepest` was last set one level deeper.
+@inline
+priv fn wrap(mut p: Parser) {
+    p.deepest += 1
+    if p.deepest > MAX_DEPTH { too_deep(mut p) }
+}
+
+@cold
+priv fn too_deep(mut p: Parser) {
+    if p.lost { return }
+    if !p.is_too_deep { report(mut p, p.at, p.at, .TooDeep) }
+    p.is_too_deep = true
+    get_lost(mut p)
+}

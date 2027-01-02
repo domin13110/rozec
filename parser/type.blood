@@ -1,0 +1,563 @@
+/// Types, paths, bounds and type parameters.
+namespace parser
+
+/// Where a path is, which says how its type arguments are written.
+@derive(Copy, Eq)
+priv enum PathIn {
+    /// An expression or pattern: `Stack::<str>::new`
+    Value
+    /// `Stack<str>`
+    Type
+    /// `use` and attributes, without type arguments
+    Plain
+}
+
+/// A path. In `Plain` it stops before `::{` and `::*`.
+priv fn path(mut p: Parser, place: PathIn, depth: u32) -> ast.Id<ast.Path> {
+    let next = if p.kind == .Ident { peek(p) } else { lexer.Kind.ColonColon }
+    if next != .ColonColon && !(place == .Type && next is .Lt | .Shl) {
+        // A single name, as most are.
+        let token = p.at
+        let name = word(mut p)
+        if place == .Type { check_type_name(mut p, token, name) }
+        return p.b.name(bump(mut p), name)
+    }
+    long_path(mut p, place, depth)
+}
+
+priv fn long_path(mut p: Parser, place: PathIn, depth: u32) -> ast.Id<ast.Path> {
+    let around = p.deepest
+    p.deepest = depth
+    if p.kind == .ColonColon && peek(p) is .Ident | .SelfType | .Super | .Crate | .SelfValue {
+        report(mut p, p.at, p.at, .Unsupported)
+        let _ = bump(mut p)
+    }
+    let first = p.at
+    // The first name, when it is one.
+    let root = names.Word.Missing.name()
+    let value = match p.kind {
+        .SelfValue => p.b.self_value(bump(mut p))
+        .SelfType => p.b.self_type(bump(mut p))
+        .Super => p.b.super_path(.None, bump(mut p))
+        .Crate => p.b.crate_path(bump(mut p))
+        .Lt | .Shl if place != .Plain => qualified(mut p, depth)
+        kind => {
+            if kind != .Ident && !is_keyword(kind) {
+                give_up(mut p, match place { .Value => .ExpectedExpr, .Type => .ExpectedType, .Plain => .ExpectedName })
+            }
+            let Named { token, name } = name(mut p)
+            if p.lost {
+                p.deepest = std.num.max(depth, around)
+                return missing_path(mut p)
+            }
+            if place == .Type || (place == .Value && p.kind == .ColonColon) { check_type_name(mut p, token, name) }
+            root = name
+            p.b.name(token, name)
+        }
+    }
+    // Only `super` and `self` so far, so that `super` can come next.
+    let goes_up = p.kinds[first.to_u64()] is .Super | .SelfValue
+    // `<T>` needs a name first.
+    let has_args = p.kinds[first.to_u64()] is .Lt | .Shl
+    loop {
+        if p.kind is .Lt | .Shl && place == .Type && !has_args {
+            value = type_args(mut p, value, depth)
+            has_args = true
+        } else if p.kind == .ColonColon {
+            let next = peek(p)
+            if place == .Plain && next is .OpenBrace | .Star { break }
+            let _ = bump(mut p)
+            if next is .Lt | .Shl && place != .Plain && !has_args {
+                value = type_args(mut p, value, depth)
+                has_args = true
+            } else if next == .Super && goes_up {
+                value = p.b.super_path(.Some(value), bump(mut p))
+            } else {
+                let Named { token, name } = name(mut p)
+                if p.lost { break }
+                if name.word() is .Some(.Thread) && root.word() is .Some(.Std) && token == first + 2 { report(mut p, first, token, .Thread) }
+                value = p.b.scoped(value, token, name)
+                goes_up = false
+                has_args = false
+            }
+        } else { break }
+        wrap(mut p)
+    }
+    p.deepest = std.num.max(p.deepest, around)
+    value
+}
+
+/// `<T>` and `<T as Trait>`, which a `::` has to follow.
+priv fn qualified(mut p: Parser, depth: u32) -> ast.Id<ast.Path> {
+    let start = is_half(p)
+    let open = bump_first(mut p)
+    let ty = type_(mut p, depth + 1)
+    let as_trait: Option<ast.Id<ast.Path>> = .None
+    if p.kind == .As {
+        let _ = bump(mut p)
+        as_trait = .Some(path(mut p, .Type, depth + 1))
+    }
+    let end = close_angle(mut p, open)
+    let id = p.b.qualified(open, start, ty, as_trait, end)
+    if p.kind != .ColonColon { give_up(mut p, .ExpectedName) }
+    id
+}
+
+/// Takes the `>` for the `<` at `open`, and gives its token.
+priv fn close_angle(mut p: Parser, open: u32) -> u32 { if p.kind is .Shr | .Ge | .ShrEq { bump_first(mut p) } else { close(mut p, open, .Gt) } }
+
+priv fn more_angle(p: Parser) -> bool { !(p.kind is .Gt | .Shr | .Ge | .ShrEq | .Eof) }
+
+/// `<A, B>` after `base`, from the `<` on.
+priv fn type_args(mut p: Parser, base: ast.Id<ast.Path>, depth: u32) -> ast.Id<ast.Path> {
+    let open = bump_first(mut p)
+    let args = p.b.open<ast.TypeArg>()
+    while more_angle(p) {
+        type_arg(mut p, args, depth + 1)
+        separate(mut p, open, .Gt)
+    }
+    p.b.generic(base, args, close_angle(mut p, open))
+}
+
+priv fn type_arg(mut p: Parser, args: ast.Pending<ast.TypeArg>, depth: u32) {
+    match p.kind {
+        .Label => {
+            lifetime(mut p)
+            return
+        }
+        .Str => {
+            p.b.add(args, p.b.type_text(bump(mut p)).as_type_arg())
+            return
+        }
+        .Int | .Float | .Minus | .True | .False | .OpenBrace => {
+            let mark = p.b.mark()
+            let first = p.at
+            report(mut p, first, first, .Unsupported)
+            if p.kind == .OpenBrace { skip_group(mut p) } else { let _ = literal(mut p) }
+            p.b.add(args, p.b.error<ast.Type>(mark, first, last(p)).as_type_arg())
+            return
+        }
+        _ => {}
+    }
+    let ty = type_(mut p, depth)
+    if p.kind is .Eq | .Colon {
+        // `Item = str` and `Item: Describe`
+        if name_of(p, ty) is .Some(name) {
+            let is_equals = p.kind == .Eq
+            let token = bump(mut p)
+            if is_equals {
+                let value = type_(mut p, depth)
+                p.b.add(args, p.b.arg_equals(name, token, value))
+            } else {
+                let list = p.b.open<ast.Path>()
+                bounds(mut p, list, depth)
+                p.b.add(args, p.b.arg_bounds(name, token, list))
+            }
+            return
+        }
+    }
+    p.b.add(args, ty.as_type_arg())
+}
+
+/// The path in a type that is only a name, also with type arguments.
+priv fn name_of(p: Parser, ty: ast.Id<ast.Type>) -> Option<ast.Id<ast.Path>> {
+    let .Path(path) = p.b.get(ty) else { return .None }
+    let base = if p.b.get(path) is .Generic { base, .. } { base } else { path }
+    if p.b.get(base) is .Name(_) { .Some(path) } else { .None }
+}
+
+/// The names of Rust's own types, each with the error that says what to write.
+priv fn check_type_name(mut p: Parser, token: u32, name: names.Name) {
+    if name.word() is .Some(word) { wrong_type_name(mut p, token, word) }
+}
+
+@inline(never)
+priv fn wrong_type_name(mut p: Parser, token: u32, word: names.Word) {
+    let code: Error.Code = match word {
+        .I8 | .I16 | .I32 | .I64 | .I128 | .Isize | .U8 | .U16 | .U32 | .U64 | .U128 | .Usize | .F16 | .F32 | .F64 | .F128 => .NumberType
+        .String => .StringType
+        .Char => .CharType
+        .Vec => .ListType
+        .Box | .Rc | .Arc | .RefCell => .Pointer
+        .Mutex => .Mutex
+        .Fn | .FnMut | .FnOnce => .FnTrait
+        .Missing | .Number | .Str | .Bool | .Option | .Std | .Thread | .Derive | .Eq | .PartialEq | .Clone | .Copy | .Test | .Cfg | .ShouldPanic => return
+    }
+    report(mut p, token, token, code)
+}
+
+priv fn is_number_type(name: names.Name) -> bool {
+    name.word() is .Some(.I8 | .I16 | .I32 | .I64 | .I128 | .Isize | .U8 | .U16 | .U32 | .U64 | .U128 | .Usize | .F16 | .F32 | .F64 | .F128)
+}
+
+/// Leaves out a lifetime. They come together, so one error is enough.
+@cold
+priv fn lifetime(mut p: Parser) {
+    let token = bump(mut p)
+    if p.lifetime_stmt is .Some(stmt) { if stmt == p.stmt { return } }
+    p.lifetime_stmt = .Some(p.stmt)
+    report(mut p, token, token, .Lifetime)
+}
+
+/// `for<'a>` in front of a type or bound.
+@cold
+priv fn for_lifetimes(mut p: Parser) {
+    let _ = bump(mut p)
+    if p.kind != .Lt {
+        give_up(mut p, .ExpectedType)
+        return
+    }
+    let open = bump(mut p)
+    while more_angle(p) {
+        if p.kind == .Label { lifetime(mut p) } else { give_up(mut p, .ExpectedName) }
+        separate(mut p, open, .Gt)
+    }
+    let _ = close_angle(mut p, open)
+}
+
+priv fn type_(mut p: Parser, depth: u32) -> ast.Id<ast.Type> { type_with(mut p, true, depth) }
+
+/// `allows_plus` is false after a `&`, where `impl A + B` needs brackets.
+priv fn type_with(mut p: Parser, allows_plus: bool, depth: u32) -> ast.Id<ast.Type> {
+    let _ = enter(mut p, depth)
+    match p.kind {
+        .Ident | .SelfValue | .SelfType | .Super | .Crate | .Lt | .Shl | .ColonColon => path_type(mut p, depth)
+        .OpenBracket => {
+            let open = bump(mut p)
+            let item = type_(mut p, depth + 1)
+            if p.kind == .Semi { array_len(mut p, depth) }
+            p.b.type_list(open, item, close(mut p, open, .CloseBracket))
+        }
+        .OpenParen => tuple_type(mut p, depth)
+        .And | .AndAnd => ref_type(mut p, depth)
+        .Fn => fn_type(mut p, allows_plus, depth)
+        .Impl => impl_type(mut p, allows_plus, depth)
+        .Dyn => dyn_type(mut p, depth)
+        .Bang => p.b.type_never(bump(mut p))
+        .Underscore => p.b.type_infer(bump(mut p))
+        .Const if peek(p) == .OpenBrace => {
+            let token = bump(mut p)
+            let (values, impls) = (p.has_type_values, p.allows_impl)
+            p.has_type_values = true
+            p.allows_impl = false
+            let inside = block(mut p, depth + 1)
+            p.has_type_values = values
+            p.allows_impl = impls
+            p.b.type_const(token, inside)
+        }
+        _ => other_type(mut p, allows_plus, depth)
+    }
+}
+
+/// What only Rust has, and mistakes.
+@cold
+priv fn other_type(mut p: Parser, allows_plus: bool, depth: u32) -> ast.Id<ast.Type> {
+    match p.kind {
+        .Star => {
+            let first = bump(mut p)
+            if p.kind is .Const | .Mut { let _ = bump(mut p) }
+            report(mut p, first, last(p), .RawPointer)
+        }
+        .Label => lifetime(mut p)
+        .For => for_lifetimes(mut p)
+        .Async | .Unsafe => {
+            report(mut p, p.at, p.at, if p.kind == .Async { .Async } else { .Unsafe })
+            let _ = bump(mut p)
+        }
+        .Extern => {
+            report(mut p, p.at, p.at, .Unsupported)
+            let _ = bump(mut p)
+            if p.kind == .Str { let _ = bump(mut p) }
+        }
+        .Pound | .DocOuter | .DocInner => stray_attributes(mut p)
+        .Reserved => return path_type(mut p, depth)
+        _ => give_up(mut p, .ExpectedType)
+    }
+    if p.lost { missing_type(mut p) } else { type_with(mut p, allows_plus, depth + 1) }
+}
+
+priv fn path_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
+    let mark = p.b.mark()
+    let first = p.at
+    let id = path(mut p, .Type, depth)
+    if p.kind == .OpenParen && is_fn_trait(mut p, first) {
+        fn_trait_args(mut p, depth)
+        return p.b.error(mark, first, last(p))
+    }
+    if p.kind == .Bang {
+        macro_call(mut p, first)
+        return p.b.error(mark, first, last(p))
+    }
+    id.as_type()
+}
+
+/// Whether the single token before the next one is `Fn`, `FnMut` or `FnOnce`.
+@cold
+priv fn is_fn_trait(mut p: Parser, first: u32) -> bool {
+    if first + 1 != p.at || p.kinds[first.to_u64()] != .Ident { return false }
+    p.names.add(p.src, p.tokens.start(first.to_u64()).to_u64()).word() is .Some(.Fn | .FnMut | .FnOnce)
+}
+
+/// `(A, B) -> C` after an `Fn`, which has an error already.
+@cold
+priv fn fn_trait_args(mut p: Parser, depth: u32) {
+    let _ = tuple_type(mut p, depth)
+    if p.kind == .Arrow {
+        let _ = bump(mut p)
+        let _ = type_(mut p, depth + 1)
+    }
+}
+
+/// The `; 3` of `[T; 3]`.
+@cold
+priv fn array_len(mut p: Parser, depth: u32) {
+    let semi = bump(mut p)
+    let mark = p.b.mark()
+    let _ = expr(mut p, 0, depth + 1)
+    p.b.rewind(mark)
+    report(mut p, semi, last(p), .ArrayType)
+}
+
+priv fn tuple_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
+    let open = bump(mut p)
+    if p.kind == .CloseParen {
+        let none = p.b.open<ast.Type>()
+        return p.b.type_tuple(open, none, bump(mut p))
+    }
+    let first = type_(mut p, depth + 1)
+    if p.kind == .CloseParen { return p.b.type_paren(open, first, bump(mut p)) }
+    let items = p.b.open<ast.Type>()
+    p.b.add(items, first)
+    separate(mut p, open, .CloseParen)
+    while more(p, .CloseParen) {
+        let item = type_(mut p, depth + 1)
+        p.b.add(items, item)
+        separate(mut p, open, .CloseParen)
+    }
+    let end = close(mut p, open, .CloseParen)
+    p.b.type_tuple(open, items, end)
+}
+
+priv fn ref_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
+    let start = is_half(p)
+    let token = bump_first(mut p)
+    if p.kind == .And && is_half(p) == .Half {
+        let inside = type_with(mut p, false, depth + 1)
+        return p.b.type_ref(token, start, false, inside)
+    }
+    if p.kind == .Label { lifetime(mut p) }
+    let is_mut = eat(mut p, .Mut)
+    let before = last(p)
+    let inside = type_with(mut p, false, depth + 1)
+    if is_builtin(p, inside) { report(mut p, token, before, .BuiltinReference) }
+    p.b.type_ref(token, start, is_mut, inside)
+}
+
+/// Whether Luau passes the type by value, so that a reference to it can't work.
+priv fn is_builtin(p: Parser, ty: ast.Id<ast.Type>) -> bool {
+    let id = ty
+    loop {
+        match p.b.get(id) {
+            .Paren(inside) => id = inside
+            .Fn { .. } => return true
+            .Path(path) => {
+                let base = if p.b.get(path) is .Generic { base, .. } { base } else { path }
+                let .Name(name) = p.b.get(base) else { return false }
+                return name.word() is .Some(.Number | .Str | .Bool | .Option)
+            }
+            _ => return false
+        }
+    }
+}
+
+/// `fn(A, name: B) -> C`
+priv fn fn_type(mut p: Parser, allows_plus: bool, depth: u32) -> ast.Id<ast.Type> {
+    let token = bump(mut p)
+    let impls = p.allows_impl
+    p.allows_impl = false
+    let params = p.b.open<ast.Type>()
+    let end = token
+    if p.kind == .OpenParen {
+        let open = bump(mut p)
+        while more(p, .CloseParen) {
+            if p.kind is .Ident | .Underscore && peek(p) == .Colon {
+                let name = word(mut p)
+                let token = bump(mut p)
+                let _ = bump(mut p)
+                let ty = type_(mut p, depth + 1)
+                p.b.add(params, p.b.type_named(token, name, ty))
+            } else {
+                let ty = type_(mut p, depth + 1)
+                p.b.add(params, ty)
+            }
+            separate(mut p, open, .CloseParen)
+        }
+        end = close(mut p, open, .CloseParen)
+    } else { give_up(mut p, .ExpectedOpenParen) }
+    let result: Option<ast.Id<ast.Type>> = .None
+    if p.kind == .Arrow {
+        let _ = bump(mut p)
+        result = .Some(type_with(mut p, allows_plus, depth + 1))
+    }
+    p.allows_impl = impls
+    p.b.type_fn(token, params, end, result)
+}
+
+/// `impl A + B`
+priv fn impl_type(mut p: Parser, allows_plus: bool, depth: u32) -> ast.Id<ast.Type> {
+    let token = bump(mut p)
+    let list = p.b.open<ast.Path>()
+    if !starts_bound_path(p.kind) { give_up(mut p, .ExpectedType) }
+    bounds(mut p, list, depth + 1)
+    if p.lost {} else if !p.allows_impl { report(mut p, token, last(p), .ImplPlace) } else if !allows_plus && p.b.count(list) > 1 { report(mut p, token, last(p), .AmbiguousPlus) }
+    p.b.type_impl(token, list)
+}
+
+priv fn dyn_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
+    let token = bump(mut p)
+    let first = bound(mut p, depth + 1)
+    while p.kind == .Plus && first is .None {
+        // `dyn 'a + Usable`
+        let _ = bump(mut p)
+        first = bound(mut p, depth + 1)
+    }
+    if first is .None && !p.lost { give_up(mut p, .ExpectedType) }
+    let path = first ?? missing_path(mut p)
+    if p.kind == .Plus {
+        let mark = p.b.mark()
+        let is_wrong = false
+        while eat(mut p, .Plus) { if starts_bound_path(p.kind) && bound(mut p, depth + 1) is .Some(_) { is_wrong = true } }
+        p.b.rewind(mark)
+        // `dyn Usable + 'a` has an error for the lifetime.
+        if is_wrong { report(mut p, token, last(p), .DynBounds) }
+    }
+    p.b.type_dyn(token, path)
+}
+
+priv fn starts_bound_path(kind: lexer.Kind) -> bool {
+    kind is .Ident | .SelfValue | .SelfType | .Super | .Crate | .ColonColon | .Label | .OpenParen | .Question | .Tilde | .Bang | .For
+}
+
+/// `A + B`, where a `+` can be at the end. Also nothing at all.
+priv fn bounds(mut p: Parser, list: ast.Pending<ast.Path>, depth: u32) {
+    while starts_bound_path(p.kind) {
+        if bound(mut p, depth) is .Some(path) { p.b.add(list, path) }
+        if p.kind != .Plus { return }
+        let _ = bump(mut p)
+    }
+}
+
+/// One trait. Gives nothing for a lifetime.
+priv fn bound(mut p: Parser, depth: u32) -> Option<ast.Id<ast.Path>> {
+    let _ = enter(mut p, depth)
+    match p.kind {
+        .Label => {
+            lifetime(mut p)
+            return .None
+        }
+        .OpenParen => {
+            let open = bump(mut p)
+            let inside = bound(mut p, depth + 1)
+            let _ = close(mut p, open, .CloseParen)
+            return inside
+        }
+        // `?Sized` and `!Send`
+        .Question | .Tilde | .Bang => {
+            report(mut p, p.at, p.at, .Unsupported)
+            let _ = bump(mut p)
+            if p.kind == .Const { let _ = bump(mut p) }
+        }
+        .For => for_lifetimes(mut p)
+        // A type, as in `<T as Storage>::Item`, is no trait.
+        .Lt | .Shl => give_up(mut p, .ExpectedType)
+        _ => {}
+    }
+    let mark = p.b.mark()
+    let first = p.at
+    let path = path(mut p, .Type, depth)
+    if p.kind == .OpenParen && is_fn_trait(mut p, first) {
+        fn_trait_args(mut p, depth)
+        return .Some(p.b.error(mark, first, last(p)))
+    }
+    .Some(path)
+}
+
+/// `<T: A + B = C>`, if it is there.
+priv fn type_params(mut p: Parser, depth: u32) -> Option<ast.Id<ast.TypeParams>> {
+    if p.kind != .Lt { return .None }
+    let open = bump(mut p)
+    let params = p.b.open<ast.TypeParam>()
+    while more_angle(p) {
+        if p.kind is .Pound | .DocOuter | .DocInner {
+            stray_attributes(mut p)
+            if !more_angle(p) { break }
+        }
+        if p.kind is .Label | .Const {
+            other_param(mut p, depth)
+        } else {
+            let Named { token, name } = name(mut p)
+            let list = p.b.open<ast.Path>()
+            if p.kind == .Colon {
+                let _ = bump(mut p)
+                bounds(mut p, list, depth + 1)
+            }
+            let default: Option<ast.Id<ast.Type>> = .None
+            if p.kind == .Eq {
+                let _ = bump(mut p)
+                default = .Some(type_(mut p, depth + 1))
+            }
+            p.b.add(params, p.b.type_param(token, name, list, default))
+        }
+        separate(mut p, open, .Gt)
+    }
+    .Some(p.b.type_params(open, params, close_angle(mut p, open)))
+}
+
+/// `'a: 'b` and `const N: number`, which Rozette doesn't have.
+@cold
+priv fn other_param(mut p: Parser, depth: u32) {
+    let mark = p.b.mark()
+    if p.kind == .Label {
+        lifetime(mut p)
+        if eat(mut p, .Colon) {
+            let list = p.b.open<ast.Path>()
+            bounds(mut p, list, depth + 1)
+        }
+    } else {
+        report(mut p, p.at, p.at, .Unsupported)
+        let _ = bump(mut p)
+        let _ = name(mut p)
+        if eat(mut p, .Colon) { let _ = type_(mut p, depth + 1) }
+        if eat(mut p, .Eq) { if p.kind == .OpenBrace { skip_group(mut p) } else { let _ = literal_value(mut p) } }
+    }
+    p.b.rewind(mark)
+}
+
+/// `where T: A, B: C`, if it is there.
+priv fn where_clause(mut p: Parser, depth: u32) -> Option<ast.Id<ast.Where>> {
+    if p.kind != .Where { return .None }
+    let token = bump(mut p)
+    let predicates = p.b.open<ast.Predicate>()
+    while !(p.kind is .OpenBrace | .Semi | .Eq | .Eof) {
+        if p.kind == .Label {
+            // `'a: 'b`
+            let mark = p.b.mark()
+            lifetime(mut p)
+            if eat(mut p, .Colon) {
+                let list = p.b.open<ast.Path>()
+                bounds(mut p, list, depth + 1)
+            }
+            p.b.rewind(mark)
+        } else {
+            let ty = type_(mut p, depth + 1)
+            let colon = gap(p)
+            if p.kind == .Colon { colon = bump(mut p) } else { give_up(mut p, .ExpectedColon) }
+            let list = p.b.open<ast.Path>()
+            bounds(mut p, list, depth + 1)
+            p.b.add(predicates, p.b.predicate(ty, colon, list))
+        }
+        if p.kind != .Comma { break }
+        let _ = bump(mut p)
+    }
+    .Some(p.b.where_clause(token, predicates))
+}
