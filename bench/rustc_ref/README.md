@@ -21,6 +21,8 @@ users run) on corpora that rozec also reads. Needs `rustup component add rustc-d
 - `walk`: parses, but times only `rustc_ast`'s own visitor over the whole tree, which adds 1 for every node.
   `tree.rs` lists what a node is.
 - `count`: prints how many nodes there are of each kind and list length.
+- `shapes FILE`: not a measurement. For every source in the file, one on each line, writes what rustc's tree of it is as text. `parser/rustc_shapes.txt`
+  is made with it, and a test compares rozec's trees with that: to add a source, put it on a line of its own and run `rustc_ref shapes` again.
 - `stream` and `parse` don't time `SourceFile::new`, which hashes the source (MD5) and finds its lines. That
   is about 11 ms and 1 MB on `common.roze`, and rozec doesn't do it.
 - Memory is the change in live glibc heap bytes (`mallinfo2`) while the result is still held. For

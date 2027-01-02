@@ -44,11 +44,14 @@ Each one says what the code does until Domin decides.
 
 ## Phase 3: parser
 
-21. **`map[0]`.** COMPILER.md has `list[0]` as an error, and the parser reports every index that is just `0`. But with a
-    `HashMap<number, V>`, 0 is a normal key, and only types can tell the two apart. *Now:* an error for maps too, so they need
-    `.get(0)` and `.insert(0, v)`. Better: move this error to the type checker, and keep only `tuple.0` here.
-22. **Own types with the names of Rust's**, such as `struct Box { .. }`, which makes sense in a game. *Now:* `Box`, `Vec`, `String`,
-    `Mutex` and the others are an error wherever they are used as a type or in front of `::`, also when the game has its own.
+21. **`map[0]`.** COMPILER.md has `list[0]` as an error, but 0 is a normal key of a `HashMap<number, V>`, and only types can tell the
+    two apart. *Now:* the parser accepts every `a[0]`, and the type checker has to report it for a list. `tuple.0` is an error of the
+    parser.
+22. **Own types with the names of Rust's**, such as `struct Box { .. }`, which makes sense in a game. RULES.md says that `Box` doesn't
+    exist, not that it can't. *Now:* `Box`, `Rc`, `Arc`, `RefCell`, `Mutex`, `Vec`, `String`, `Fn`, `FnMut` and `FnOnce` are an error as a type or
+    in front of `::`, unless the file defines one, names it in a `use` that isn't from `std`, or has a `use a::*`. In that last case only name
+    resolution can say that there is no such type. `i32` and the other numbers, and `char`, are always an error. `&Option<T>` is too, also with
+    an own `Option`.
 23. **Words that Rust reserves and Luau doesn't**, such as `box`, `final`, `type` and `match`. *Now:* an error as a name, also after a dot.
     `part.r#type` works.
 24. **Type arguments without `::`** in a value, `Stack<str>::new()`. *Now:* an error, as in Rust, which needs `Stack::<str>::new()`.
@@ -61,3 +64,5 @@ Each one says what the code does until Domin decides.
 30. **One syntax error for each line** of a statement. What comes after a mistake on the same line is often only wrong because of it. *Now:* a second
     mistake on that line shows up after the first is fixed.
 31. **`#[test]` with anything below it** gives only the error for the attribute. A `mod` under `#[cfg(test)]` is left out without a second error.
+32. **`where <T>::Item: A`.** rustc keeps a `<` right after `where` for later and wants `where (<T>::Item): A`. The same goes for
+    `for <T>::A in b`. *Now:* both are accepted, as there is nothing else that they could mean here.

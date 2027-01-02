@@ -19,7 +19,7 @@ Each file is read once and lexed 200 times in two modes, named after those of `r
 Every line gives:
 
 - `heap`: the bytes that the tokens hold, as the capacity of their arrays, and in `stream` also 4 bytes for each
-  name. The table of different names isn't in it: 16 to 32 bytes each, 4 more and the text.
+  name. The table of different names isn't in it: 32 to 64 bytes each, and the text of those over 15 bytes.
 - `tokens` (with `Eof`), `comments` (not doc comments), `errors`, `names`, `different` names and `unmatched` brackets.
 - `allocated`, `allocs`: all heap that one call asks for, counted by the runtime, including what it frees.
 
@@ -56,9 +56,11 @@ Each file is read once, and then 200 times:
 Compare with `rustc_ref parse` and `rustc_ref walk` on the same file:
 
 - `common.roze` repeats the same 21 files, which branch predictors like, on both sides. `varied.roze` is real code that doesn't repeat
-  itself. Both parsers give the same tree for both files, checked by writing them out as text with a tool that isn't in the repo.
+  itself. Both parsers give the same tree for both files, checked by writing them out as text. The tests do the same for many small
+  sources, see `rustc_ref shapes`.
 - rustc's `heap` is its tree with the tokens that it keeps for `#[derive]`, and `tree` is without those. It doesn't count the source and its lines.
 - rustc's visitor matches on every node to find its children. `walk` uses a table for that, so `read` is the fairer number.
 - One node isn't the same on both sides: a name as an expression is an `Expr` with a `PathSegment` in rustc, and a statement has a node of its own. So
   compare the totals, not only the numbers for each node.
-- Blood checks overflow and array bounds. rustc ships without the first, and with PGO.
+- Blood checks overflow and array bounds. rustc ships without the first, and with PGO. `blood build --pgo` needs the profile library of Clang
+  (`libclang-rt-18-dev` on Ubuntu), and made `parse` 3 to 5% faster on code that it wasn't trained on. None of the numbers use it.

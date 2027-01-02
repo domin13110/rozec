@@ -27,6 +27,7 @@ priv fn is_sound(src: [u8]) -> bool {
 priv fn sound(s: Source) -> bool {
     let tree: view ast.Tree = s.parsed.tree
     let eof = s.tokens.kinds.len().to_u32() - 1
+    if tree.token(tree.root()) != eof { return false }
     // Every node has a parent.
     let nodes: u64 = 0
     for _ in tree.walk(tree.root()) { nodes += 1 }
@@ -53,6 +54,8 @@ priv fn sound(s: Source) -> bool {
     // Nodes are inside their parents, and one after the other.
     let is_valid = s.parsed.errors.is_empty() && s.tokens.errors.is_empty()
     for id in tree.all() {
+        // Something broken is never kept quiet.
+        if tree.get(id) is .Error && s.parsed.errors.is_empty() && s.tokens.errors.is_empty() { return false }
         let around = tree.span(id)
         let last: Option<u32> = .None
         let ok = true
@@ -102,24 +105,28 @@ test "the examples have no errors" {
     }
 }
 
-test "every beginning of every example" {
-    provide { std.sys.Host } {
-        for text in examples()? {
-            let code = std.bytes.of_str(code_of(text))
-            // Checking all of them takes too long, so most are only parsed.
-            for cut in 0..code.len() {
-                if cut % 61 == 0 { assert is_sound(code[0..cut]) } else { let _ = read(code[0..cut])? }
-            }
-        }
-    }
-}
-
 /// Where each token of a source starts and ends.
 priv fn places(src: [u8]) -> Vec<(u64, u64)> {
     let tokens = lexer.lex(src)
     let all: Vec<(u64, u64)> = []
     for i in 0..tokens.kinds.len() - 1 { all.push((tokens.start(i).to_u64(), tokens.end(src, i).to_u64())) }
     all
+}
+
+test "every beginning of every example" {
+    provide { std.sys.Host } {
+        for text in examples()? {
+            let code = std.bytes.of_str(code_of(text))
+            let next: u64 = 0
+            let tokens = places(code)
+            for cut in 0..code.len() {
+                // Checking all of them takes too long, so most are only parsed. The rest end with a whole token.
+                let is_end = next < tokens.len() && cut == tokens[next].1
+                if is_end { next += 1 }
+                if is_end && next % 5 == 0 { assert is_sound(code[0..cut]) } else { let _ = read(code[0..cut])? }
+            }
+        }
+    }
 }
 
 test "examples with tokens left out, doubled or swapped" (seed: u64) {
@@ -179,6 +186,7 @@ test "random tokens" (seed: u64) {
     let random = std.rand.seeded(seed)
     for _ in 0..3_000 {
         let src: Vec<u8> = []
+        if random.below(8) == 0 { src.push_str("    ") }
         for _ in 0..random.below(40) {
             src.push_str(PIECES[random.below(PIECES.len())])
             if random.below(8) != 0 { src.push(' ') }
@@ -271,6 +279,12 @@ test "nesting has a limit that every form keeps" {
             for error in s.parsed.errors { if error.code == .TooDeep { too_deep += 1 } }
             assert too_deep <= 1
         }
+    }
+}
+
+test "the limit is where it says" {
+    for (piece, most) in [(("_", "", "a", " + a"), 497u64), (("_", "", "a", ".b"), 498), (("_", "(", "a", ")"), 499), (("_", "fn a() { ", "b", " }"), 499), (("let a: _;", "[", "b", "]"), 498)] {
+        assert is_valid(nest(piece, most)) && !is_valid(nest(piece, most + 1))
     }
 }
 

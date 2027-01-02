@@ -9,32 +9,37 @@ pub struct Name {
 
 /// All names of one compilation, whatever file they are from.
 pub struct Names {
-    /// The texts, one after the other, and `PADDING` zeros.
-    priv text: Vec<u8>
-    /// Where each text ends, without the padding.
-    priv ends: Vec<u32>
-    /// A hash table with open addressing. Its length is a power of two, and at most half is used.
-    priv slots: Vec<Slot>
+    /// `HEAD` bytes for each name, after `NO_NAME`: the text and zeros after it. A name over `SHORT` has where its text starts
+    /// in `long`, how long that is, its hash, and `IS_LONG` in the last byte.
+    priv heads: Vec<u8>
+    /// The texts of those, one after the other.
+    priv long: Vec<u8>
+    /// A hash table with open addressing: which head it is, or 0 for an empty slot. Its length is a power of two, and at most
+    /// a quarter is used.
+    priv slots: Vec<u32>
 }
 
-@derive(Copy)
-priv struct Slot {
-    /// The upper bits say where a name belongs, so growing doesn't need the text.
-    hash: u32
-    /// The id plus one. 0 is an empty slot.
-    name: u32
-}
+priv const HEAD: u64 = 16
 
-/// Texts are compared 16 bytes at a time, also the last one.
-priv const PADDING: u64 = 16
-
-/// Names up to this long fit in two words and are hashed and compared without a loop.
+/// Names up to this long fit in a head, with a zero after them, and are hashed and compared without a loop.
 priv const SHORT: u64 = 15
+
+/// No text has this byte.
+priv const IS_LONG: u8 = 255
+
+/// The first head, which no name is equal to. So a slot doesn't have to be checked for being empty before it is compared.
+priv const NO_NAME: [u8; 16] = [255; 16]
 
 priv const FIRST_SLOTS: u64 = 1024
 
-/// Keeps the first `len` bytes of a word.
-priv const KEEP: [u64; 9] = [0, 0xFF, 0xFFFF, 0xFF_FFFF, 0xFFFF_FFFF, 0xFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF, 0xFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF]
+/// `KEEP[HEAD - len..]` is a mask for the first `len` bytes of a head.
+priv const KEEP: [u8; 32] = build_keep()
+
+priv fn build_keep() -> [u8; 32] {
+    let keep: [u8; 32] = [0; 32]
+    for i in 0..HEAD { keep[i] = 255 }
+    keep
+}
 
 /// Starts with every `Word`.
 pub fn Names.new() -> Names {
@@ -44,79 +49,81 @@ pub fn Names.new() -> Names {
 }
 
 priv fn without_words() -> Names {
-    Names { text: Vec.filled(PADDING, 0), ends: [], slots: Vec.filled(FIRST_SLOTS, Slot { hash: 0, name: 0 }) }
+    Names { heads: NO_NAME.to_vec(), long: [], slots: Vec.filled(FIRST_SLOTS, 0) }
 }
 
 /// Moves the table out, for code that has to own it for a while. What is left can't be used until the table is put back.
-pub fn Names.take(mut names: Names) -> Names { std.mem.replace(mut names, Names { text: [], ends: [], slots: [] }) }
+pub fn Names.take(mut names: Names) -> Names { std.mem.replace(mut names, Names { heads: NO_NAME.to_vec(), long: [], slots: [] }) }
 
-pub fn Names.len(names: Names) -> u64 { names.ends.len() }
+pub fn Names.len(names: Names) -> u64 { names.heads.len() / HEAD - 1 }
 
 /// The bytes of heap that the table holds.
 pub fn Names.heap(names: Names) -> u64 {
-    names.text.cap() + names.ends.cap() * std.mem.size_of<u32>() + names.slots.cap() * std.mem.size_of<Slot>()
+    names.heads.cap() + names.long.cap() + names.slots.cap() * std.mem.size_of<u32>()
 }
 
 pub fn Names.text(names: Names, name: Name) -> [u8] {
-    let i = name.id.to_u64()
-    names.text[names.start(i)..names.ends[i].to_u64()]
+    let at = (name.id.to_u64() + 1) * HEAD
+    if names.heads[at + SHORT] == IS_LONG {
+        let start = std.bytes.load_u32_le(names.heads, at).to_u64()
+        return names.long[start..start + std.bytes.load_u32_le(names.heads, at + 4).to_u64()]
+    }
+    let len: u64 = 0
+    while names.heads[at + len] != 0 { len += 1 }
+    names.heads[at..at + len]
 }
-
-@inline(always)
-priv fn Names.start(names: Names, i: u64) -> u64 { if i == 0 { 0 } else { names.ends[i - 1].to_u64() } }
 
 /// The id of the name that starts at `at`, and ends where the letters, digits and `_` do.
 /// `r#type` is the name `type`. A name with bytes outside ASCII, which the lexer has reported, gets
 /// the id of what comes before them.
 @inline
 pub fn Names.add(mut names: Names, src: [u8], at: u64) -> Name {
-    if at + 2 * PADDING > src.len() { return names.add_last(src, at) }
+    if at + 2 * HEAD > src.len() { return names.add_last(src, at) }
     // A letter or `_`, which are all above the digits.
-    let raw = src[at] == 'r' && src[at + 1] == '#' && src[at + 2] > '9' && word_bytes(src, at + 2) > 0
+    let raw = src[at + 1] == '#' && src[at] == 'r' && src[at + 2] > '9' && word_bytes(std.simd.u8x16.load(src, at + 2)) > 0
     let start = if raw { at + 2 } else { at }
-    let len = word_bytes(src, start)
+    let bytes = std.simd.u8x16.load(src, start)
+    let len = word_bytes(bytes)
     if len > SHORT { return names.add_long(src, start) }
-    let a = std.bytes.load_u64_le(src, start) & KEEP[std.num.min(len, 8)]
-    let b = std.bytes.load_u64_le(src, start + 8) & KEEP[std.num.max(len, 8) - 8]
-    let hash = hash_of(a, b)
-    let slot = names.first_slot(hash)
+    let head = bytes & std.simd.u8x16.load(KEEP, HEAD - len)
+    let slot = first_slot(names, hash_of(0, head))
     loop {
         let found = names.slots[slot]
-        if found.name == 0 { return names.insert(src[start..start + len], hash, slot) }
-        if found.hash == hash {
-            let i = found.name.to_u64() - 1
-            let from = names.start(i)
-            let same = names.ends[i].to_u64() - from == len && std.bytes.load_u64_le(names.text, from) & KEEP[std.num.min(len, 8)] == a
-                && std.bytes.load_u64_le(names.text, from + 8) & KEEP[std.num.max(len, 8) - 8] == b
-            if same { return Name { id: found.name - 1 } }
-        }
-        slot = (slot + 1) & (names.slots.len() - 1)
+        if (std.simd.u8x16.load(names.heads, found.to_u64() * HEAD) == head).all() { return Name { id: found - 1 } }
+        if found == 0 { return names.insert(head, slot) }
+        slot = slot_after(names, slot)
     }
 }
 
-/// How many of the 16 bytes at `at` are in a name, before the first that isn't.
+/// How many bytes are in a name, before the first that isn't.
 @inline(always)
-priv fn word_bytes(src: [u8], at: u64) -> u64 {
-    let v = std.simd.u8x16.load(src, at)
+priv fn word_bytes(v: simd<u8, 16>) -> u64 {
     let letter = std.simd.u8x16.in_range(v | std.simd.u8x16.splat(32), 'a', 'z')
     let word = letter | std.simd.u8x16.in_range(v, '0', '9') | (v == std.simd.u8x16.splat('_'))
     (word.bitmask().to_u64() ^ 0x1FFFF).trailing_zeros()
 }
 
+/// `before` is the hash of what is in front of these bytes.
 @inline(always)
 @overflow(wrap)
-priv fn hash_of(a: u64, b: u64) -> u32 {
-    (((a ^ (b * 0x9E37_79B9_7F4A_7C15)) * 0xD6E8_FEB8_6659_FD93) >> 32).to_u32()
+priv fn hash_of(before: u32, bytes: simd<u8, 16>) -> u32 {
+    let words = std.simd.u64x2.from_u8_bits(bytes)
+    ((words.lane(0) * 0x9E37_79B9_7F4A_7C15 + words.lane(1) * 0xD6E8_FEB8_6659_FD93 + before.to_u64() * 0xA076_1D64_78BD_642F) >> 32).to_u32()
 }
 
+/// By the upper bits, as only those depend on every byte of a name.
 @inline(always)
-priv fn Names.first_slot(names: Names, hash: u32) -> u64 { (hash.to_u64() * names.slots.len()) >> 32 }
+@overflow(wrap)
+priv fn first_slot(names: Names, hash: u32) -> u64 { (hash.to_u64() * names.slots.len()) >> 32 }
 
-/// For a name so close to the end of the source that 16 bytes can't be read from it.
+@inline(always)
+priv fn slot_after(names: Names, slot: u64) -> u64 { (slot + 1) & (names.slots.len() - 1) }
+
+/// For a name so close to the end of the source that whole heads can't be read from it.
 @cold
 priv fn Names.add_last(mut names: Names, src: [u8], start: u64) -> Name {
     let padded = src[start..].to_vec()
-    for _ in 0..2 * PADDING { padded.push(0) }
+    for _ in 0..2 * HEAD { padded.push(0) }
     names.add(padded, 0)
 }
 
@@ -125,46 +132,47 @@ priv fn Names.add_last(mut names: Names, src: [u8], start: u64) -> Name {
 priv fn Names.add_long(mut names: Names, src: [u8], start: u64) -> Name {
     let hash: u32 = 0
     let end = start
-    while end + PADDING <= src.len() && word_bytes(src, end) == PADDING {
-        hash = hash_of(std.bytes.load_u64_le(src, end) ^ hash.to_u64(), std.bytes.load_u64_le(src, end + 8))
-        end += PADDING
-    }
-    while end < src.len() && is_word(src[end]) {
-        hash = hash_of(src[end].to_u64(), hash.to_u64())
-        end += 1
+    loop {
+        if end + HEAD > src.len() { return names.add_last(src, start) }
+        let bytes = std.simd.u8x16.load(src, end)
+        let len = word_bytes(bytes)
+        hash = hash_of(hash, bytes & std.simd.u8x16.load(KEEP, HEAD - len))
+        end += len
+        if len < HEAD { break }
     }
     let text = src[start..end]
-    let slot = names.first_slot(hash)
+    let slot = first_slot(names, hash)
     loop {
         let found = names.slots[slot]
-        if found.name == 0 { return names.insert(text, hash, slot) }
-        let name = Name { id: found.name - 1 }
-        if found.hash == hash && names.text(name).eq(text) { return name }
-        slot = (slot + 1) & (names.slots.len() - 1)
+        if found == 0 {
+            let place = names.long.len().to_u32().to_u64() | (text.len() << 32)
+            names.long.push_bytes(text)
+            return names.insert(std.simd.u64x2.from_array([place, hash.to_u64() | (IS_LONG.to_u64() << 56)]).to_u8_bits(), slot)
+        }
+        let name = Name { id: found - 1 }
+        let head = found.to_u64() * HEAD
+        if names.heads[head + SHORT] == IS_LONG && std.bytes.load_u32_le(names.heads, head + 8) == hash && names.text(name).eq(text) { return name }
+        slot = slot_after(names, slot)
     }
 }
 
-priv fn is_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
-
 /// `slot` is the empty one where the search for the name ended.
 @cold
-priv fn Names.insert(mut names: Names, text: [u8], hash: u32, slot: u64) -> Name {
-    names.text.truncate(names.text.len() - PADDING)
-    names.text.push_bytes(text)
-    names.ends.push(names.text.len().to_u32())
-    for _ in 0..PADDING { names.text.push(0) }
-    let count = names.ends.len()
-    names.slots[slot] = Slot { hash, name: count.to_u32() }
-    if count * 2 > names.slots.len() { names.grow() }
+priv fn Names.insert(mut names: Names, head: simd<u8, 16>, slot: u64) -> Name {
+    names.heads.push_bytes(head.to_array())
+    let count = names.len()
+    names.slots[slot] = count.to_u32()
+    if count * 4 > names.slots.len() { names.grow() }
     Name { id: count.to_u32() - 1 }
 }
 
 priv fn Names.grow(mut names: Names) {
-    let old = std.mem.replace(mut names.slots, Vec.filled(names.slots.len() * 2, Slot { hash: 0, name: 0 }))
-    for entry in old {
-        if entry.name == 0 { continue }
-        let slot = names.first_slot(entry.hash)
-        while names.slots[slot].name != 0 { slot = (slot + 1) & (names.slots.len() - 1) }
-        names.slots[slot] = entry
+    names.slots = Vec.filled(names.slots.len() * 2, 0)
+    for i in 1..=names.len() {
+        let at = i * HEAD
+        let hash = if names.heads[at + SHORT] == IS_LONG { std.bytes.load_u32_le(names.heads, at + 8) } else { hash_of(0, std.simd.u8x16.load(names.heads, at)) }
+        let slot = first_slot(names, hash)
+        while names.slots[slot] != 0 { slot = slot_after(names, slot) }
+        names.slots[slot] = i.to_u32()
     }
 }

@@ -80,6 +80,9 @@ priv struct Parser {
     is_builtin_impl: bool = false
     /// In a `const` block that gives a type, where types are values.
     has_type_values: bool = false
+    /// The names of Rust's types that the file has a type of its own for: bit `n` is the word with number `n`. All, if there is a
+    /// `use a::*`.
+    own_types: u64 = 0
 }
 
 /// Parses the source that `tokens` are from. `names` is the table that all files of a compilation share.
@@ -94,7 +97,8 @@ pub fn parse(src: [u8], tokens: lexer.Tokens, mut names: names.Names) -> Parsed 
     let eof = tokens.kinds.len().to_u32() - 1
     // Most likely a function ended up outside of its `impl` because of a bracket.
     if p.is_unbalanced { p.errors.retain { e => e.code != .SelfPlace } }
-    let Parser { b, names: table, errors, .. } = move p
+    let Parser { b, names: table, errors, own_types, .. } = move p
+    if own_types != 0 { errors.retain { e => !is_own_type(src, tokens, mut table, own_types, e) } }
     names = move table
     // Some are only known later, such as a `derive` of the wrong item.
     if errors.len() > 1 { errors.sort_by { a, b => a.first.cmp(b.first) } }
@@ -354,7 +358,8 @@ priv fn skip(mut p: Parser, stop: Stop) -> bool {
             let is_type_or_closure = stop is .List(.Gt) | .List(.Or) | .Close(.Gt)
             // `[a b; 3]`
             let is_len = kind == .Semi && stop is .List(.CloseBracket) | .Close(.CloseBracket) && peek_second(p) == .CloseBracket
-            if (kind == .Semi && !is_len) || (is_type_or_closure && kind is .OpenBrace | .Eq) { break }
+            // The lexer knows which text belongs to a hole, so nothing else can end it.
+            if (kind == .Semi && !is_len && stop != .Hole) || (is_type_or_closure && kind is .OpenBrace | .Eq) { break }
         }
         let innermost = if depth == 0 { lexer.Kind.Eof } else { inside[depth - 1] }
         let is_next_stmt = innermost != .CloseBrace && starts_item(p, p.at) && is_first_on_line(p, p.at)
@@ -424,9 +429,23 @@ priv fn separate(mut p: Parser, open: u32, close: lexer.Kind) {
     } else if p.kind != close { wrong_separator(mut p, open, close) }
 }
 
+/// Whether the `;` that comes next should be a `,`, as the list goes on or ends after it.
+priv fn is_comma(p: Parser, open: u32) -> bool {
+    match peek(p) {
+        .CloseBrace => !is_first_on_line(p, p.at + 1) || indent(p, p.at + 1) == indent(p, open)
+        .Ident | .Int | .Str | .Underscore => peek_second(p) is .Colon | .FatArrow
+        kind => kind == .Pub
+    }
+}
+
 @cold
 priv fn wrong_separator(mut p: Parser, open: u32, close: lexer.Kind) {
     if closes(p.kind, close) { return }
+    if p.kind == .Semi && close == .CloseBrace && is_comma(p, open) {
+        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedComma) }
+        let _ = bump(mut p)
+        return
+    }
     if !p.lost {
         let ends = ends_pat(p, p.kind) || p.kind is .Eof | .Semi | .CloseParen | .CloseBracket | .CloseBrace | .TemplateMiddle | .TemplateTail
         let is_new_line = !ends && is_first_on_line(p, p.at)
@@ -461,20 +480,15 @@ priv fn open_brace(mut p: Parser) -> Option<u32> { if p.kind == .OpenBrace { .So
 
 @cold
 priv fn missing_brace(mut p: Parser) -> Option<u32> {
-    if !p.lost && p.kind != .Eof && is_first_on_line(p, p.at) {
-        if indent(p, p.at) is .Some(here) {
-            if indent(p, p.stmt) is .Some(outside) {
-                if here > outside {
-                    // The body is there, only without its `{`.
-                    if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedBlock) }
-                    p.is_unbalanced = true
-                    return .Some(last(p))
-                }
-            }
-        }
+    if !p.lost && p.kind != .Eof && is_first_on_line(p, p.at) && indent(p, p.at) is .Some(here) && indent(p, p.stmt) is .Some(outside) {
+        // Further to the right, the body is there, only without its `{`. Otherwise this is the next statement.
+        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedBlock) }
+        p.is_unbalanced = true
+        if here > outside { return .Some(last(p)) }
+    } else {
+        give_up(mut p, .ExpectedBlock)
+        if skip(mut p, .Brace) { return .Some(bump(mut p)) }
     }
-    give_up(mut p, .ExpectedBlock)
-    if skip(mut p, .Brace) { return .Some(bump(mut p)) }
     p.missing_braces += 1
     p.is_unbalanced = true
     .None

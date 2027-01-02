@@ -116,3 +116,64 @@ what is there already, and rozec makes a new enum of up to 44 bytes.
 ### Left to try
 1. Passes that don't need source order should use `Tree.all`.
 2. Measure again with the parser's own trees, which replaces the synthetic benchmark.
+
+## Phase 3: Parser
+
+**Result:** 10x is reached for the memory of the tree (13.5x and 12.5x), and in time on `common.roze` (10.4x). **In time on `varied.roze`, which is closer to
+real code, it isn't: 8.5x.** Neither is it for all memory held on that file (7.9x), nor for reading the tree (3.3x and 2.1x).
+
+### Measurements
+Minimum of 3 interleaved runs of 200 (rozec) or 15 (rustc) iterations, and below it the median of the 3 medians. Source to tree, with lexing and names.
+
+| | rustc | Before the review | Now | Now, against rustc |
+|---|---|---|---|---|
+| `common.roze`, time | 93.3 ms | 9.50 ms | 9.00 ms | **10.4x** |
+| median | 99.0 ms | 10.60 ms | 9.99 ms | 9.9x |
+| `varied.roze`, time | 179.2 ms | 22.3 ms | 21.0 ms | **8.5x** |
+| median | 187.4 ms | 24.9 ms | 22.8 ms | 8.2x |
+| First 200 KB of `varied.roze`, time | 5.12 ms | 0.83 ms | 0.76 ms | **6.7x** |
+| `common.roze`, tree | 48.34 MB | 3.63 MB | 3.58 MB | **13.5x** |
+| `varied.roze`, tree | 71.76 MB | 5.62 MB | 5.73 MB | **12.5x** |
+| `common.roze`, everything held | 75.28 MB | 5.65 MB | 5.58 MB | 13.5x |
+| `varied.roze`, everything held | 79.22 MB | 9.75 MB | 9.99 MB | **7.9x** |
+| Read every node, `common.roze` | 11.9 ms | 3.97 ms | 3.60 ms | **3.3x** |
+| Read every node, `varied.roze` | 16.6 ms | 8.37 ms | 7.84 ms | **2.1x** |
+| Walk only, `varied.roze` | 16.6 ms | 4.14 ms | 4.42 ms | 3.7x |
+
+- The machine was faster than on the day before, for both sides. Ratios from different days can't be mixed.
+- "Everything held" counts rozec's tokens (2.95 MB on `varied.roze`), as spans need them. rustc has its spans in the tree, and its tokens are gone by
+  then. Before its parser is dropped, rustc holds 122 MB.
+- Small files have a lower ratio, and most real files are small. Branches that repeat in a big file are guessed right more often.
+
+### Improvements
+- **Names:** the text of a name up to 15 bytes is in one row of 16 bytes, so finding it reads one place and not three, and the table has 4 bytes for each slot
+  and not 8, which pays for more empty ones. The end of longer names is no longer hashed byte by byte. This is most of the gain, which is 5 to 9% in all.
+- **Room for `extra`** was guessed a hair too small for `varied.roze`, which cost two copies of 1.6 MB.
+- **Lists:** `ast.many` is inlined, as its loops have a fixed length for most nodes. 1 to 2%.
+
+### Tried without success
+Measured against the version before each, on 200 KB (40 runs) and 3.6 to 6.4 MB (4 to 8 runs).
+
+| What | Result |
+|---|---|
+| Ids for 64 tokens at a time in a loop of their own | 8 to 12% slower. Before, names are looked up while the parser already goes on |
+| Finding the end of a name with two table lookups, as the lexer does | No difference |
+| The hash in each slot again, to skip comparing | No difference, twice the table |
+| A table that is half full, not a quarter | 5% slower on 200 KB, 1.5% on `varied.roze` |
+| `Names.add` always inlined, with and without `word` as a function | 1.6% fewer instructions, no difference in time |
+| Paths of several names in a function of their own | No difference |
+| `--opt 3`, `--lto full` | No difference, 1% |
+| `--pgo`, trained on other files | 3 to 5% faster: 8.4x on a file that it wasn't trained on. It links with `libclang-rt-18-dev` installed, which it didn't in phase 1 |
+
+### Why not 10x
+- 10x on `varied.roze` is 17.9 ms. Lexing takes 6.1 ms, which phase 1 tried hard to lower. **Without giving names their ids at all**, lexing and
+  parsing still took 16.6 ms of 21.6. Names would have to cost a fifth of what they do.
+- What is left is spread out: about 230 instructions for each token, of which 60 are in the lexer and 30 in the table of names. No other function has more than 7%.
+  The instructions run at nearly 4 per cycle, so only doing less would help.
+- **All memory held** would have to be 7.9 MB. The tree and 3 bytes for each token are 8.5 MB.
+- **Reading** is the same as in phase 2: both sides have to branch on what each node is.
+
+### Left to try
+1. Hash names while lexing, where their bytes are in a register. See phase 1 for what stands in the way.
+2. Files in parallel. The parser only shares the table of names.
+3. Drop the tokens of a file once its spans aren't needed any more, or lex it again for an error message.

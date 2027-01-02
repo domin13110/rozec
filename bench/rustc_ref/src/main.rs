@@ -7,6 +7,7 @@ extern crate rustc_parse;
 extern crate rustc_session;
 extern crate rustc_span;
 
+mod shape;
 mod tree;
 mod varied;
 
@@ -139,6 +140,9 @@ fn main() {
         let mut out = String::new();
         varied::write(std::path::Path::new(&args[4]), &mut out);
         return std::fs::write(format!("{}/varied.roze", args[3]), out).unwrap();
+    }
+    if args[1] == "shapes" {
+        return shape::rewrite(&args[2]);
     }
     // Big blocks stay on the heap, so that pages are warm after the first iteration.
     unsafe { mallopt(-3, 1 << 30); mallopt(-1, i32::MAX); }

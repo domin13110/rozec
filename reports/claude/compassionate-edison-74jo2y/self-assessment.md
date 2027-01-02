@@ -73,3 +73,38 @@ doesn't repeat itself.
 - That every mistake of a parser traps. A node that gets no parent, an id used after `rewind`, and two children in the wrong order where neither is the last
   are not noticed. Comparing the length of `walk` with `Tree.len` finds the first.
 - That the functions are pleasant to use: five small sources were built with them by hand, but no parser has been.
+
+## Phase 3: Parser
+
+### Round 1: no
+- Two errors on valid code. `map[0]` was an error for every map, and a game couldn't have its own `struct Box` or `use shop::Box`.
+- `impl A { let x = 1; .. }` gave two errors, `` `{a;}` `` too, and `;` between fields gave one wrong `Unclosed` and two more after it. In two thirds
+  of the places where a `,` became a `;` in the examples there were two errors or more (now 30%).
+- `&raw const a` and `use std::{thread}` weren't found, and a statement such as `match a {}.b()..{c} - d;` was read differently than in rustc.
+- The claim that matters most, the same trees as rustc, was only backed by a tool outside the repository.
+- 7.7x in time on real code.
+
+*Done:* all of these fixed and tested. `parser/rustc_shapes.txt` has 1,044 random sources with what rustc makes of them, of which 638 are errors, and
+`rustc_ref shapes` writes it. Names take less time.
+
+### Round 2: uncertain
+- My first hash for names put all that differ in the 8th byte into the same slots. No test saw it, so there is one now, and it found a second weakness with long names.
+- 320 deliberate mistakes in the parser with the new test: 52 went unnoticed (16%, against 25% before). Most of those change nothing that can be seen, such as the order of
+  errors that are in order already. About 15 showed a missing test, such as the last valid tuple index, the exact limit of nesting, `#[a]` in front of a type parameter, or a body
+  on the next line without its `{`. The last one lost the statement there, which is fixed.
+- I only saw the beginnings of the examples checked at 1 place in 61.
+
+*Done:* tests for those. Of 100 more mistakes after that, 12 went unnoticed. Two showed code that did nothing, which is gone, and the others that matter have a test now. Every beginning that ends with a whole token was checked once (none failed). The test does every fifth, as all take 3 seconds.
+
+### Round 3: yes for correctness and the memory of the tree, no for the time target
+**I would put my name on:**
+- The trees. `common.roze` and `varied.roze` give byte for byte what rustc's tree does. Of over 300,000 more random sources, no valid one gave another tree, except for
+  the pattern `(| ..)`, which is no valid Rust. rustc rejects `for <T>::a in b` and `where <T>::a: b`, and rozec doesn't (question 32).
+- What it does with mistakes. With one token left out, 98% of the 6,514 sources give at most one error. The nonsense in the tests, and 17,500 random mixes of it, take linear time at 400 KB each.
+- The limits. The deepest sources need less than 384 KB of stack, and 768 KB in a dev build.
+
+**I would not claim:**
+- "10x faster than rustc." It is 8.5x on real code, and 6.7x for a file of 200 KB, see [handoff.md](handoff.md).
+- That every rule is checked. What needs types, names or other files is left to later phases, now with `list[0]`, and with `Box` in a file that has a `use a::*`.
+- That the places of errors are the best ones. They were checked against what I expect, as rustc reports them as text.
+- That templates, `const` blocks as types and declarations are as well tested as the rest. rustc doesn't have them, so they only have tests written by hand.

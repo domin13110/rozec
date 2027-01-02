@@ -10,7 +10,7 @@ Each phase is one namespace in its own folder and doesn't import the others' int
 | `lexer/` | Source bytes to tokens: `lexer.lex(src)`. `kind.blood` has the token kinds, `error.blood` the errors, `scan.blood` finds the end of one token, `lex.blood` is the lexer itself |
 | `names/` | Names to `u32` ids: `names.Names.add(src, start)`. `words.blood` has the names that the rules know, such as `i32` and `derive`, which have the same id in every table |
 | `ast/` | The syntax tree of one file. The parser makes it with an `ast.Builder`, later phases read it with `tree.get(id)`, which gives enums such as `ast.Expr`. Start at the top of `tree.blood` and `build.blood`. `path`, `type`, `pat`, `expr` and `item.blood` have the syntax, `kind.blood` how it is stored, `span.blood` where it is in the source. Uses only `names.Name` |
-| `parser/` | Tokens to the syntax tree: `parser.parse(src, tokens, mut names)` gives an `ast.Tree` of the whole file, also when it has errors. Start at the top of `parse.blood`. `stmt`, `expr`, `pat`, `type` and `item.blood` have the syntax, `error.blood` every mistake that it finds |
+| `parser/` | Tokens to the syntax tree: `parser.parse(src, tokens, mut names)` gives an `ast.Tree` of the whole file, also when it has errors. Start at the top of `parse.blood`. `stmt`, `expr`, `pat`, `type` and `item.blood` have the syntax, `error.blood` every mistake that it finds. `rustc_shapes.txt` has sources with the tree that rustc makes of them, for a test |
 | `bench/` | Benchmarks and the rustc numbers to compare with, see [bench/README.md](bench/README.md) |
 | `research/` | The language: [RULES.md](research/RULES.md), [COMPILER.md](research/COMPILER.md) and the examples |
 

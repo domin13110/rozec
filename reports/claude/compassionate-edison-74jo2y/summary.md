@@ -9,7 +9,7 @@ rustc's source.
 |---|---|---|---|---|
 | 1. Lexer | yes | yes | yes | memory yes, time no (5.9x to 7.3x for equal work) |
 | 2. AST | yes | yes | yes | memory yes, time no (1.9x to 3.4x for a pass that reads every node) |
-| 3. Parser | yes | in progress | | memory yes, time about 10x on `common.roze`, 7.7x on `varied.roze` (before review) |
+| 3. Parser | yes | yes | yes | tree memory yes (12.5x to 13.5x), time yes on `common.roze` (10.6x), **no on `varied.roze` (8.2x)** |
 
 What missed the target is in [handoff.md](handoff.md), the reviewers' self-assessments in
 [self-assessment.md](self-assessment.md), and questions in [open questions.md](<open questions.md>).
@@ -90,8 +90,6 @@ outer list while an inner one is open now traps instead of putting the child in 
 
 ## Phase 3: Parser
 
-State after the implementation and **before the review**.
-
 `parser.parse(src, tokens, mut names) -> Parsed` is recursive descent with at most three tokens of lookahead and
 no backtracking. It always gives a whole tree and a list of errors, which are codes with two token numbers. It only
 fails for files of more than 2^24 tokens. Nesting is limited to 500 levels.
@@ -100,24 +98,56 @@ fails for files of more than 2^24 tokens. Nesting is limited to 500 levels.
 |---|---|
 | `parser.Error` | 12 (69 codes of 1 byte) |
 | `parser.Parsed` | 72, once per file |
-| `Parser` | 288, once per file |
+| `Parser` | 296, once per file |
 | `names.Names` | 72, once per compilation |
+| A name of up to 15 bytes | 16, and 16 to 32 for its slots in the table |
 
-**Tests:** 79 in the whole suite, all pass, 1.4 s wall time (release). 150 more random seeds pass too.
+**Tests:** 85 in the whole suite, all pass, 3 to 6 s wall time (release).
 
-Source to tree, so with lexing and name ids. Minimums, rerun by the orchestrator:
+Source to tree, so with lexing and name ids. Best of 7 interleaved rounds on the final code, run by the orchestrator:
 
 | | rustc | rozec | |
 |---|---|---|---|
-| `common.roze`, time | 100.1 ms | 9.80 ms | **10.2x** (9.8x in a second run) |
-| `varied.roze`, time | 189.4 ms | 24.5 ms | **7.7x** |
-| `common.roze`, tree | 48.34 MB | 3.63 MB | **13.3x** |
-| `varied.roze`, tree | 71.76 MB | 5.62 MB | **12.8x** |
-| `common.roze`, everything held | 75.28 MB | 5.65 MB | 13.3x |
-| `varied.roze`, everything held | 79.22 MB | 9.75 MB | 8.1x |
+| `common.roze`, time | 105.4 ms | 9.97 ms | **10.6x** |
+| median | 108.0 ms | 10.52 ms | 10.3x |
+| `varied.roze`, time | 193.4 ms | 23.6 ms | **8.2x** |
+| median | 205.1 ms | 24.9 ms | 8.3x |
+| `common.roze`, tree | 48.34 MB | 3.58 MB | **13.5x** |
+| `varied.roze`, tree | 71.76 MB | 5.73 MB | **12.5x** |
+| `common.roze`, everything held | 75.28 MB | 5.58 MB | 13.5x |
+| `varied.roze`, everything held | 79.22 MB | 9.99 MB | 7.9x |
+| `common.roze`, read every node | 12.7 ms | 4.02 ms | 3.2x |
+| `varied.roze`, read every node | 17.2 ms | 8.72 ms | 2.0x |
+
+The VM was noisy: some rounds took twice as long, on either side, and test processes left behind by the reviewer's deliberate mistakes ran
+during the first rounds. So the ratios are good to about 5%. The reviewer's own table in [handoff.md](handoff.md) has 10.4x and 8.5x. It also
+measured 6.7x for a file of 200 KB, which the orchestrator didn't repeat.
 
 `varied.roze` is 6.4 MB of rustc's own source, changed to what both languages have. `common.roze` repeats the
-examples, so it flatters branch prediction and the name table. `varied.roze` is closer to real code.
+examples, so it flatters branch prediction and the name table. **`varied.roze` is closer to real code.**
+
+**Review:** `map[0]` and a game's own `struct Box` were errors, though they are valid; both are accepted now. Seven more
+mistakes were fixed, the table of names was rewritten, and 1,044 random sources are now compared with rustc's trees in the suite.
+
+**Checked by the orchestrator:** the trees of both corpora are byte for byte the same as rustc's, and `rustc_shapes.txt` comes out the same when
+made again. Of 12 deliberate mistakes, 10 were caught. One of the other two was serious (two long names with the same hash could
+have become one name without a test noticing) and has a test now. The other only changes where parsing goes on after a broken item in an `impl`. `#![a]` with nothing below it gave two
+errors and now gives one.
 
 **Changes to earlier phases:** the builder trapped on `struct A<T>(T) where T: B;` and now takes the `where` after the
 fields of a tuple struct. `names` starts with 42 known words. The synthetic `bench/ast.blood` is gone.
+
+## Final state
+
+- **Gate:** `blood check` is ok. `blood test` passes 85 of 85 in dev and release, and 100 more random seeds pass. `blood lint` exits with 1
+  because of 9 `unwired_export` warnings: functions for reading the tree that no later phase calls yet.
+- **10x target:** reached for memory in all phases, except for everything held on `varied.roze` (7.9x). In time it is only reached by lexer and parser together
+  on `common.roze`, not on `varied.roze`, not by the lexer alone and not for reading the tree.
+- **Questions:** 32 in [open questions.md](<open questions.md>). The ones that change most code are 15 to 19, 21 and 22.
+
+**Left for later phases**
+1. Name resolution: everything about `use`, missing `pub`, folders, Scripts, and `Box` and the like in a file with `use a::*`.
+2. Type checker: `list[0]`, `Option<Option<T>>`, `1 = 2` and the other rows of COMPILER.md section 13 that need types.
+3. What a kind of file allows: functions without a body, `-> const {}` and `Index` outside of declarations.
+4. Speed: see "Left to try" in handoff.md. Parsing files in parallel is the most promising.
+5. `ffi: Ffi {}` in `package.blood` is only needed by the test "mistakes of a parser trap".

@@ -34,6 +34,7 @@ test "statements" {
     ])?
     all_are([
         ("let a = b else { c() };", "let a = b else {c()};"),
+        ("let (..5, ..) = a;", "let ((..5), ..) = a;"),
         ("//! a file\n//! of mine\nlet a = 1;", "//! let a = 1;"),
         ("{ //! a block\n a }", "{//! a}"),
         // These need no `;`, and what follows is another statement.
@@ -57,8 +58,8 @@ test "values" {
     all_same([
         "1", "1_000", "0xFF", "2.5", "1e3", "\"a\"", "r#\"a\"#", "true", "false", "a", "self", "Self", "crate::a", "super::a", "super::super::a", "self::a", "a::b::c", "a::<b>::c",
         "a::<b, [c]>", "a::<>", "<a>::b", "<a as b>::c", "<[a] as b<c>>::d::<e>", "Self::a", "()", "(a)", "(a,)", "(a, b)", "[]", "[a]", "[a, b]", "[a; 3]", "A {}", "A {a}",
-        "A {a: 1, b}", "A {a, ..b}", "A {..b}", "a::B {c: d}", "Self {a: 1}", "a()", "a(b)", "a(b, c)", "a.b", "a.b.c", "a.1", "a.1.2", "a.b()", "a.b(c, d)", "a.b::<c>()",
-        "a.b::<c, d>(e)", "a[b]", "a[b][c]", "a?", "a??.b?", "if a {}", "if a {b} else {c}", "if a {} else if b {} else {c}", "while a {}", "loop {}", "for a in b {}",
+        "A {a: 1, b}", "A {a, ..b}", "A {..b}", "a::B {c: d}", "Self {a: 1}", "a()", "a(b)", "a(b, c)", "a.b", "a.b.c", "a.1", "a.1.2", "a.4294967295", "a.b()", "a.b(c, d)", "a.b::<c>()", "a.b::<<c>::d>()",
+        "a.b::<c, d>(e)", "a[b]", "a[b][c]", "a[0]", "a?", "a??.b?", "if a {}", "if a {b} else {c}", "if a {} else if b {} else {c}", "while a {}", "loop {}", "for a in b {}",
         "for (a, b) in c.d() {}", "'a: loop {}", "'a: while b {}", "'a: for b in c {}", "'a: {}", "match a {}", "match a {b => c}", "match a {b if c => d, _ => e}",
     ])?
     // Those that `shape` puts in brackets.
@@ -290,12 +291,12 @@ test "items" {
         "fn a() {}", "pub fn a() {}", "pub(crate) fn a() {}", "pub(super) fn a() {}", "pub(self) fn a() {}", "fn a();", "fn a(b: c) -> d {e}", "fn a(mut b: c, (d, e): f) {}", "fn a<T>(b: T) -> T {b}",
         "fn a<T: B + C, D>(e: T) {}", "fn a<T>() where T: B + C, [T]: D {}", "fn a(b: c) -> d;",
         "struct A;", "struct A(b);", "struct A(pub b, c);", "struct A<T>(T) where T: B;", "struct A {}", "struct A {b: c}", "struct A {pub b: c, d: e}", "pub struct A<T> {b: T}", "struct A<T: B = c> {b: T}",
-        "struct A<T> where T: B {c: T}", "struct A(pub (b, c));", "struct A(pub (crate::b));", "struct A(pub (b));", "struct A(pub(crate) b);",
+        "struct A<T> where T: B {c: T}", "struct A(pub (b, c));", "struct A(pub (crate::b));", "struct A(pub (crate::b, c));", "struct A(pub (b));", "struct A(pub(crate) b);",
         "enum A {}", "enum A {B, C}", "enum A {B(c, d), E {f: g}, H}", "pub enum A<T> where T: B {C(T)}",
         "trait A {}", "trait A: B + C {}", "trait A<T> where T: B {}", "trait A {fn a(&self); fn b(&mut self, c: d) {} fn e(self) -> f; fn g(mut self); type H; type I: J; const K: l;}",
         "impl A {}", "impl A for B {}", "impl<T> A<T> for B<T> {}", "impl<T: A> B for [T] where T: C {}", "impl A {fn b(&self) {} pub fn c() -> Self {} const D: e = 1; type F = g;}", "impl A<str> for number {}",
         "impl a::B for c::D {}", "type A = b;", "type A<T> = [T];", "const A: b = 1;", "pub const A: b = 1;", "const A: b;", "const _: b = 1;",
-        "use a;", "use a::b;", "pub use a::b;", "use crate::a::b;", "use super::super::a;", "use self::a;", "use a::*;", "use a::{b, c};", "use a::b as c;", "use a as _;", "use a::{self, b::{c, d as e}, f::*};", "use {a, b};", "use *;",
+        "use a;", "use a::b;", "pub use a::b;", "use crate::a::b;", "use super::super::a;", "use self::a;", "use a::*;", "use a::{thread};", "use std::a::{thread};", "use std::{a::thread};", "use std::a::{b::{thread}};", "use a::{b, c};", "use a::b as c;", "use a as _;", "use a::{self, b::{c, d as e}, f::*};", "use {a, b};", "use *;",
         "#[a] fn b() {}", "#[derive(Eq, Clone)] struct A;", "#[bridge(paste_name = \"A\")] fn a();", "#[a] #[b::c] #[d(e(f), g = 1)] fn h() {}", "struct A {#[a] b: c, #[d] pub e: f}", "enum A {#[a] B, #[c] D(e)}",
         "impl A {#[a] fn b() {}}", "trait A {#[a] fn b();}",
     ])?
@@ -370,4 +371,21 @@ test "too many tokens" {
     assert got is .Err(ast.TooManyTokens {})
     // The table is still there.
     assert all.len() > 0
+}
+
+test "the same trees as rustc" {
+    provide { std.sys.Host } {
+        // A random source on each line, and below it what rustc makes of it, or nothing if it is an error there. See
+        // bench/rustc_ref/README.md.
+        let lines = std.sys.Fs.read_text("parser/rustc_shapes.txt")?.lines()
+        assert lines.len() % 2 == 0 && lines.len() > 2_000
+        for i in 0..lines.len() / 2 {
+            let src = lines[i * 2].replace("\\n", "\n")
+            let want = lines[i * 2 + 1].trim()
+            if want.is_empty() { assert !is_valid(src) && is_sound(src) } else {
+                assert is_valid(src)
+                assert shape(src)? == want
+            }
+        }
+    }
 }

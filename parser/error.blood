@@ -74,7 +74,8 @@ pub enum Error.Code {
     /// `//!` after something else.
     InnerDocPlace
 
-    // Rust that Rozette doesn't have.
+    // Rust that Rozette doesn't have. The names of types, except for `i32` and `char`, are only errors in a file that has no
+    // such type of its own.
     /// `i32` and the others: `number`.
     NumberType
     /// `String`: `str`.
@@ -90,7 +91,7 @@ pub enum Error.Code {
     /// `Box`, `Rc`, `Arc` and `RefCell`: the type itself.
     Pointer
     Mutex
-    /// `*const T` and `*mut T`.
+    /// `*const T`, `*mut T` and `&raw const value`.
     RawPointer
     /// `&str`, `&number`, `&bool`, `&Option<T>` and `&fn()`, also with `mut`. At the `&` and the `mut`.
     BuiltinReference
@@ -98,7 +99,7 @@ pub enum Error.Code {
     BuiltinMutSelf
     /// `name!(..)`, up to the `!`.
     Macro
-    /// `list[0]` and `tuple.0`. At the 0.
+    /// `tuple.0`. At the 0. Whether the `0` in `a[0]` is wrong depends on the type: a map can have it as a key.
     ZeroIndex
     /// `value as T`, from the `as`.
     Cast

@@ -1,0 +1,2088 @@
+fn f() {continue 'a < b <= e?; {while let _ | a = self && c {} & d; ..=break 'a} ? ;}
+ 
+fn f() {match self {| e => 2.5, | e | 1 if 1 && let false = self => {a} } != (self);}
+ 
+fn m() {fn f ( ) { for c in self ? { if let _ = y && y { b } . a ( ) } ? ; d ) ; T }}
+ 
+fn f() {let ..=5: T = .. else {impl (Foo) {const c: (_) = x {, .."s"};} move || b;};}
+ 
+enum number {Bar {y: [(dyn Foo)], x: dyn <(T) as Bar>::Foo, y: [()]}, number {}, str}
+ 
+fn m() {fn f ( ) { self + self ; loop { if let ! .. = c { a } ? ; true ; } . a ( ) }}
+ 
+fn m() {fn f #[a] ( ) { match ( self ) { | ( > _ ) => { } c if self => ( b ) , } ; }}
+ 
+fn f() {loop {(7?); let "s" = (y) || for "s" in true {} else {c - true; (b)}; ;} ? ;}
+ 
+fn m() {fn f ( ) { false .. self ; let b = match d { | d => { } , 2.5 => false , } ;}
+ 
+fn m() {fn x ( ( _ ) : ( Bar ) , mut e : 1 T ) -> number { let 1 : T = x ; ; c ; c }}
+ 
+fn f() {loop {'a: loop {}; {a; self}; x > self(super::super::e::<Bar, Foo, >);} .a()}
+ fn f() {loop {'a: loop {}; {a; self}; (x > self(super::super::e::<Bar, Foo>));}.a()}
+fn m() {fn f ( ) { continue 'a [ for ( | _ ) in e != y { c ; match _ = b ; c } ] ; }}
+ 
+enum Foo<> {Foo, number, number {a: &mut [T], e: T, c: fn(dyn Self::U::T, T) -> T, }}
+ enum Foo {Foo, number, number {a: &mut [T], e: T, c: fn(dyn Self::U::T, T) -> T}}
+fn m() {fn f ( ) { b { , .. :: crate :: :: x :: d { y : 7 , b : 7 } / c == 2.5 } ; }}
+ 
+fn f() {let mut a: &&dyn Foo = e {d, ..self ^ b}; [loop {}, match "s" {1 => {} }, ];}
+ fn f() {let mut a: &&dyn Foo = e {d, ..(self ^ b)}; [loop {}, match "s" {1 => {}}];}
+fn f() {{}; impl<number: str + T + super::Foo, T> Bar {const c: (&(T, U)) = self.1;}}
+ fn f() {{}; impl<number: str + T + super::Foo, T> Bar {const c: (&(T, U)) = self.1;}}
+fn m() {fn f ( ) { if 'b : { loop { } ; "s" } { ( struct 2.5 ( c , 1 , ) ) ; } ? ; }}
+ 
+fn m() {fn f ( ) { d >= self != a { e e : c , c : e , x : e } [ ..= -> T { a } ] ; }}
+ 
+fn f() {(match self {| 7 if let 2.5 = y && let 7 = x && let _ = d => {c} y => y, });}
+ fn f() {(match self {7 if (((let 2.5 = y) && (let 7 = x)) && (let _ = d)) => {c}, y => y});}
+fn f() {a + c..if let | "s" | true = b && y {c} else if a {c}; match y {} <= (self);}
+ 
+fn m() {fn + f ( ) { let mut a = 7 [ d ] ? >> 'a : loop { false ; let _ ; self } ; }}
+ 
+fn f() {(7); loop {let 1..=5: str = for _ in y {}; for 7 in x {e}; super::y::x} = b;}
+ 
+fn f() {const b: (dyn str) = for mut y @ y in self || c {let 2.5 = "s"; x; e}; *[]?;}
+ fn f() {const b: (dyn str) = for mut y @ y in (self || c) {let 2.5 = "s"; x; e}; (*[]?);}
+fn m() {fn f ( ) { ( self * c | self > b ) ; 'b : } ( ) + ( ) >>= [ "s" , self ] ; }}
+ 
+fn m() {fn f ( ) { self && self = for _ in false { } ; if let | _ = a && a . y } ; }}
+ 
+fn m() {fn f ( ) { let ( [ x , x ] ) ; break if let | x = self { y } else { c } == }}
+ 
+fn m() {fn f ( ) { y ? ; match a { mut b => c . [ ( false , self , 1 ) , } ( a ) ; }}
+ 
+fn f() {{}; if let | [_ | x, 2.5] = 1 && self && self? {self; self; y} else { self};}
+ fn f() {{}; if (((let [(_ | x), 2.5] = 1) && self) && self?) {self; self; y} else {self};}
+fn m() {fn f ( ) { { self ; loop { { } 1 ; } ? ; if let | false = a && a { { b } ; }}
+ 
+fn m() {fn f ( ) { && c . a :: < > ( ( self self ) , break 'a e , [ c ; true ] ) ; }}
+ 
+fn m() {fn f ( ) { d ( self , true , , e ) ; for mut d in e . 1 { x ; struct } ? ; }}
+ 
+fn f() {{} .a() match (match y {_ => {y}, | 1 | c if let _ = 1 => {x}, }.1) {} && b;}
+ 
+fn m() {fn f ( ) { move || Self :: x :: < > { #[a] : true . 1.2 , .. 1 != != e } ; }}
+ 
+fn f() {{self; match e {| a if x && d && let | e = b => {} | 7 => {y} } && b;} (a) ;}
+ fn f() {{self; match e {a if ((x && d) && (let e = b)) => {}, 7 => {y}} (&(&b));} (a);}
+fn f() {loop {a; x}(for false in self {a} ^ x, b {b, a: y, ..e} |= 1 / y, b | self);}
+ fn f() {loop {a; x} ((for false in self {a} ^ x), (b {b, a: y, ..e} |= (1 / y)), (b | self));}
+fn f() {while let 2.5 = self {}; super::super::b::c::<T = Foo, U> {b: "s" < "s", d};}
+ fn f() {while (let 2.5 = self) {}; super::super::b::c::<T = Foo, U> {b: ("s" < "s"), d};}
+fn m() {fn x ( - 1 : dyn str , ( x ) : & , x : _ ) { match self { c == { x } , } ; }}
+ 
+fn m() {fn f ( ) { c << d . y :: < T > ( while let b = = b && let _ = e { } , 'a ; }}
+ 
+fn f() {let "s": (&mut (T, U)) = loop {loop {self; false; a;} .a()}; 'b: {; 2.5; a};}
+ fn f() {let "s": (&mut (T, U)) = loop {loop {self; false; a;}.a()}; 'b: {; 2.5; a};}
+fn m() {fn f ( ) { while let 2.5 * x && self || { } . b ( a ? ) [ false >= 7 ? ] ; }}
+ 
+fn m() {const ; d ] : ( fn ( _ : Bar , Bar , str , ) -> number ) = 'a : loop { d } ;}
+ 
+fn m() {fn f ( ) { for x in e { y } >= for while true in 2.5 { } ; b ( "s" , b ) ; }}
+ 
+fn f() {impl<Foo, Bar> T::T::str<dyn Foo, Bar = [Bar], &&(T, U)> for U {} {} >> (1);}
+ 
+fn m() {fn f ( ) impl const const a : ( str ) = break 'a 2.5 - self ( self , d ) ; }}
+ 
+fn f() {while let | mut a = return && match 7 {_ => b, } {if x && e && y {a} ? ; b};}
+ fn f() {while (let mut a = (return (&(&match 7 {_ => b})))) {if ((x && e) && y) {a}?; b};}
+fn a(c: [T]) where U: Foo, (Foo): number + T + T {{a} (a) ; match self {} (a) ; d; 7}
+ fn a(c: [T]) where U: Foo, (Foo): number + T + T {{a} (a); match self {} (a); d; 7}
+fn m() {fn f ( ) { | "s" , ..= b : str , a : Bar | self ( if x && 7 { } else { ) ; }}
+ 
+fn m() {fn f ( ) { match ( x ) .. match 1 { | _ => y , } { } ; ( false ) > [ [ ] ; }}
+ 
+fn c<number, Bar: str + super::U, str: number + c::number::U + >(a..b: fn(_: T)) { b}
+ fn c<number, Bar: str + super::U, str: number + c::number::U>((a..b): fn(_: T)) {b}
+fn f() {..self; let _: _ = while let | mut c = b % e && move || 2.5 && "s" << d {;};}
+ fn f() {(..self); let _: _ = while ((let mut c = (b % e)) && (move || (2.5 && ("s" << d)))) {;};}
+fn m() {pub fn e < Foo , Bar : number , U > > ( mut c : [ _ ] , [ ] : Bar ) -> U { }}
+ 
+fn f() {{[true, e]; while let | | y | c = "s" && let | 1 = self {y};} (a) ; ((2.5));}
+ 
+impl self::T where fn((str)): U + Foo, [T]: str + Self::U::Bar<number, !> + number {}
+ impl self::T where fn((str)): U + Foo, [T]: str + Self::U::Bar<number, !> + number {}
+fn f() {{let true: Foo = for a in (y) { self}; T::c <<= false / c} 'a: loop {x; e}?;}
+ fn f() {{let true: Foo = for a in (y) {self}; (T::c <<= (false / c))} 'a: loop {x; e}?;}
+fn f() {loop {let (mut y @ _ | (_ | _)): _; (self); &(1)} .a() ((self)) * {}..1..=c;}
+ 
+fn f() {loop {self.c(self, 7, "s"); for (| _) in self % 7 {true; x; c; 7} - 1;} .a()}
+ fn f() {loop {self.c(self, 7, "s"); for (_) in (self % 7) {true; x; c; 7} (-1);}.a()}
+struct Foo where !: U + str {/// d\npub(crate) x: e::str::Bar, /// d\npub(crate) e: !}
+ struct Foo where !: U + str {/// pub(crate) x: e::str::Bar, /// pub(crate) e: !}
+fn m() {fn f ( ) [ d == e , 2.5 .. self , c ( false ) ] . c ( & .. 2.5 , ) ; while }}
+ 
+fn m() {struct Bar < > { /// d\n y : ! , /// d\n pub ( crate ) a : U , pub y : [ ] }}
+ 
+fn f() {let b::a::c::<str, Bar: str + Bar>(.., mut d, false): ! = [self..self, b.x];}
+ fn f() {let b::a::c::<str, Bar: str + Bar>(.., mut d, false): ! = [(self..self), b.x];}
+fn b(false: U) -> U {("s"); let x::e::x: number = break 'a c else {self;}; y < self;}
+ fn b(false: U) -> U {("s"); let x::e::x: number = (break 'a c) else {self;}; (y < self);}
+fn m() {fn y ( ..= 5 : [ ( U ) ] , a .. b : self ! :: U ) -> ( ) { 'b : { } ; self }}
+ 
+fn m() {f ( ) { for .. 5 in self ..= y { let y ; self ; if "s" && 7 && e { e } } ; }}
+ 
+fn e((d | true): (str), (_): U) {let super::y::c::<_, number>: (T) = true == 1; ..=e}
+ fn e(((d | true)): (str), (_): U) {let super::y::c::<_, number>: (T) = (true == 1); (..=e)}
+fn f() {{while c && false && let | _ | c = 7 {x}; (self); self.a; if 1 {y} else {}};}
+ fn f() {{while ((c && false) && (let (_ | c) = 7)) {x}; (self); self.a; if 1 {y} else {}};}
+fn f() {; while let | 2.5 | _ = false && true && "s" {}((c), a + 7, (x)) == a | (x);}
+ fn f() {; while (((let (2.5 | _) = false) && true) && "s") {} (((c), (a + 7), (x)) == (a | (x)));}
+fn m() {fn f ) { ( { a match } ( true , [ a ] ) ) ; use super :: super :: d as c ; }}
+ 
+fn m() {fn f ( ) { for mut d @ ( | | mut b ) in ( .. ) { crate :: e :: y ; } - 1 ; }}
+ 
+#[derive(Clone, Copy)] struct T(#[a]pub(crate) self::U, /// d\npub(crate) (number), );
+ #[derive(Clone, Copy)] struct T(#[a] pub(crate) self::U, /// pub(crate) (number));
+fn m() {fn f ( ) { self * |= self [ true - c ] ; for x in ( 1 , a ) { b ; self } ; }}
+ 
+trait number<> where U: str + number, (number): Bar + y::Bar {type Bar; type number;}
+ trait number where U: str + number, (number): Bar + y::Bar {type Bar; type number;}
+fn m() {enum T where number : str , ! ! : Bar + Bar + T { str , Bar { a : ! , else }}
+ 
+fn m() {fn f ( ) { a | b . d :: < > ( e + self , false ..= "s" | , a ( y , 7 ) ) ; }}
+ 
+fn f() {let _: (U) = self >= self else {let d: str = x; 2.5; y}; self(self, x, 2.5);}
+ fn f() {let _: (U) = (self >= self) else {let d: str = x; 2.5; y}; self(self, x, 2.5);}
+trait U<number, U> {fn b(self, false: [Foo], a: !) -> _ {let x: Bar = 1; self; self}}
+ trait U<number, U> {fn b(self, false: [Foo], a: !) -> _ {let x: Bar = 1; self; self}}
+fn m() {fn f ( ) { let crate :: d :: x { y mut a , a : 2.5 } : number ; ( a ) .. ; }}
+ 
+/// x\nstruct str where Bar: T,  {pub(super) e: _, /// d\npub x: ((), (T, T, number))}
+ /// struct str where Bar: T {pub(super) e: _, /// pub x: ((), (T, T, number))}
+fn f() {let (1 | d) = y & a else {1;}; match self {_ if let | true = y && y => {} };}
+ fn f() {let ((1 | d)) = (y & a) else {1;}; match self {_ if ((let true = y) && y) => {}};}
+fn m() {const const a : ( ( ) ) = ( self * :: e :: y { b : { b } , .. true . 2 } ) ;}
+ 
+fn f() {&&{} &= b || y &= self[y]; for x @ mut y @ b in {self; self;} {y || c; (a)};}
+ fn f() {((&(&{})) &= ((b || y) &= self[y])); for x @ mut y @ b in {self; self;} {(y || c); (a)};}
+fn f() {match 2.5 < self < self & "s" {} ? ; let [.., d | Self::c::y, (7), ]: [Bar];}
+ 
+fn m() {fn f ( ) { T true true . c :: < number , > ( a , "s" , true ) ; y %= "s" ; }}
+ 
+fn m() {pub fn b ( - 1 ..= 2 : self :: U ) || T { y ; match c { } . a ( ) #[a] ; a }}
+ 
+fn m() {fn f ( { ..= let mut e @ 1 = false [ y ] & if let 1 = a { } else { c } ; ; }}
+ 
+const a: (Bar) = (if let "s" = self && self && let true = x {} else {}) >>= 'b: { y};
+ const a: (Bar) = ((if (((let "s" = self) && self) && (let true = x)) {} else {}) >>= 'b: {y});
+fn m() {/// x\n struct str < U , T > ( ) where ( fn ( str , T ) ) : : * , str : Foo ;}
+ 
+fn m() {impl impl Bar for number { const y : ( Bar ) = y { d , .. ( d || y ) } ; } }}
+ 
+fn m() {fn f ( ) { for mut d in || mut 7 { ( self ) ; [ self , self , impl 1 ] } ; }}
+ 
+fn f() {; let 7: fn(T, y: crate::Foo) -> dyn T = [move |false, x: U| y; c <<= self];}
+ fn f() {; let 7: fn(T, y: crate::Foo) -> dyn T = [(move |false, x: U| y); (c <<= self)];}
+fn f() {enum Foo where (Bar): Bar + Bar, (): Self::Foo::U {Bar(Foo, Foo), str, T} e;}
+ fn f() {enum Foo where (Bar): Bar + Bar, (): Self::Foo::U {Bar(Foo, Foo), str, T} e;}
+fn f() {loop {(7, 2.5, ); ("s"); c {, ..y}; while self && true && let _ = a {}} .a()}
+ 
+fn m() {fn f ( ) { let x = let | .. = self { } else { self ; true ; } ; c >= 2.5 ; }}
+ 
+fn m() {fn f ( ) { < Foo > break :: y :: y :: < U : T , Bar = number , Bar > ; 7 ; }}
+ 
+fn m() {fn f ( ) { let ..= 5 else { self ; a ; "s" ; } ; let [ ] += = a [ self ] ; }}
+ 
+fn m() {fn f ( ) { { self . x ( 2.5 ) . 1 + - super :: d :: y :: < U > { x , a } ; }}
+ 
+fn m() {fn ( ) { c .. ; { let [ .. ] = self + false ; true *= #[a] self ; } && b ; }}
+ 
+fn m() {const d : ( fn ( ( x : U , d : & Foo < T > ) -> & & mut Foo < T > ) = .. ? ;}
+ 
+fn f() {..self.b().y(); b || b.a::<Foo>(x..2.5).b({self; let _: str = false; a; y});}
+ fn f() {(..self.b().y()); (b || b.a::<Foo>((x..2.5)).b({self; let _: str = false; a; y}));}
+fn f() {(self); #[derive(Clone, Copy)] struct Foo<> {#[a]pub y: &&dyn Foo, #[a]e: U}}
+ fn f() {(self); #[derive(Clone, Copy)] struct Foo {#[a] pub y: &&dyn Foo, #[a] e: U}}
+fn f() {let (_): dyn Foo = b else {let false = a else {}; self; let 1: number = b;};}
+ fn f() {let (_): dyn Foo = b else {let false = a else {}; self; let 1: number = b;};}
+fn f() {(for 1 in true {y}[x << false], e..self + x.2); let (| mut d) = { c} < (-c);}
+ fn f() {(for 1 in true {y}[(x << false)], (e..(self + x.2))); let (mut d) = ({c} < ((-c)));}
+fn f() {false.y(self, b, a); fn x<U: T + , str, Bar>() {{a} x; let _ else {y}; self}}
+ 
+fn m() {fn f ( let ) { if true { b . 1.2 ; ( ( self ) ; { } } else { true != c } ; }}
+ 
+fn m() {fn f ( ) { continue 'a ..= .. true [ for _ in self .. a { self ; a } } ] ; }}
+ 
+fn f() {for _ in (()) {a *= 2.5 < "s"; (x(x)); const e: (str) = (continue 'a);} .a()}
+ fn f() {for _ in (()) {(a *= (2.5 < "s")); (x(x)); const e: (str) = ((continue 'a));}.a()}
+fn m() {fn f ( ) { ( b , x ) & a %= x ; [ while self { d } [ , ( a ) , a [ d ] ] ; }}
+ 
+fn f() {let mut y else {false + c.2; a {d, y: false, ..a} && x || self; (y < true)};}
+ 
+fn m() {type T = U U where ! : < dyn < U :: number as number > :: Foo + U + number ;}
+ 
+fn m() {trait number < > : super :: Foo :: Bar where str : + U , T : U + T + Foo { }}
+ 
+fn m() {fn f ( ) { ; 2.5 2.5 -= d & .. if let | | _ | false = 7 { c } else { y } ; }}
+ 
+fn f() {let x = ((d - 1)) else {-2.5 << b; { self} (match 2.5 {| _ | c => "s", });};}
+ fn f() {let x = (((d - 1))) else {((-2.5) << b); {self} (match 2.5 {(_ | c) => "s"});};}
+fn m() {fn f ( ) { { y } ; enum T { Bar ( ! , str , & mut mut Foo ) , U , number } }}
+ 
+fn m() {fn f ( ) { if let b = 7 == self && 1 ^= y { self } - 1 ; d { x , .. :: } ; }}
+ 
+fn m() {fn f ( ) { use super :: super :: c :: { super :: e as y } ; { b } - loop ; }}
+ 
+fn f() {|x, y, _: Bar| a; let mut y: [T] = "s"[self] else {/// x\nstruct number<>;};}
+ fn f() {(|x, y, _: Bar| a); let mut y: [T] = "s"[self] else {/// struct number;};}
+fn f() {|| (x).e((match 1 {"s" | _ if b && true && self => 7, }, [x, true], (e))); ;}
+ fn f() {(|| (x).e((match 1 {("s" | _) if ((b && true) && self) => 7}, [x, true], (e)))); ;}
+fn m() {struct fn f ( ) { /// x\n struct str ( return [ a ] pub ( super ) ( _ ) ) ; }}
+ 
+fn m() {fn f ( let { for [ y < , _ ] in match true { } { "s" ; a ; let a = x ; } ; }}
+ 
+fn d(mut d: &mut [T]) -> ! {; /// x\nstruct T<str, str: U + , >; const c: (str) = 7;}
+ fn d(mut d: &mut [T]) -> ! {; /// struct T<str, str: U>; const c: (str) = 7;}
+fn f() {let [e, -1, ..] = (c {y, ..self}); let [a..b, ]: ! = [self, y][self - self];}
+ fn f() {let [e, (-1), ..] = (c {y, ..self}); let [(a..b)]: ! = [self, y][(self - self)];}
+fn m() {fn f ( ) { x : fn ( ) -> x :: Foo = < ! as str > :: e :: a { } ; ( * b ) ; }}
+ 
+fn f() {for (| number::b::d([false, b, _, ], ..)) in [loop {}; *7..=self(d)] {} .a()}
+ fn f() {for (number::b::d([false, b, _], ..)) in [loop {}; ((*7)..=self(d))] {}.a()}
+fn f() {; /// x\nstruct Foo<Foo, > where &&(T, U): Bar + <number>::T<Foo> {pub e: !}}
+ 
+fn m() {fn f ( ) { ( 1 % 1 ; if let | .. self && c && let | _ = self { } <= .. 7 ; }}
+ 
+fn f() {let -1 = (e[false].a::<T, str>()) else {(-b); if 'b: {use *; 2.5} {} && b;};}
+ fn f() {let (-1) = (e[false].a::<T, str>()) else {((-b)); if 'b: {use *; 2.5} {} (&(&b));};}
+type Bar<Bar, str: super::super::Bar::T + super::str::str + Foo, number> = &&dyn Foo;
+ type Bar<Bar, str: super::super::Bar::T + super::str::str + Foo, number> = &&dyn Foo;
+fn f() {match d {true => {} | _ if self => {a} 1 | 7 if b && self && c => {} }..={};}
+ fn f() {match d {true => {}, _ if self => {a}, (1 | 7) if ((b && self) && c) => {}} (..={});}
+fn f() {pub use {crate::a::*, super::super::a::{super::y, {self}}, super::super::c};}
+ fn f() {pub use {crate::a::*, super::super::a::{super::y, {self}}, super::super::c};}
+pub fn y<T, number: c::Foo::T + number, Bar>([]: Bar, (y | y): &&(impl Foo + Bar)) {}
+ pub fn y<T, number: c::Foo::T + number, Bar>([]: Bar, ((y | y)): &&(impl Foo + Bar)) {}
+fn m() {fn f ( ) { self . b :: < && [ ] , ( ) , U > ( self ? , break 'a self ) ? ; }}
+ 
+fn m() {fn f ( pub { move || -> T { b } [ x < self ] ; { ( self , y , 2.5 ) && b ; }}
+ 
+impl Foo for U {const x: (!) = if a && let 1 = b {} else if "s" && let | 2.5 = y {};}
+ impl Foo for U {const x: (!) = if (a && (let 1 = b)) {} else if ("s" && (let 2.5 = y)) {};}
+fn f() {a(e, self, 1); for Self::b(c, | "s", | _ | true) in (y) {loop {b} - 1;} .a()}
+ fn f() {a(e, self, 1); for Self::b(c, "s", (_ | true)) in (y) {loop {b} (-1);}.a()}
+fn f() {let (| a..b): a::Bar::U = e | self >= while x {} else { y != self}; c?..c.1;}
+ 
+fn f() {let e {mut c, b: Foo::b.., x: ..5, ..} = ..=(&&d); || -> ! { (x, x, false)};}
+ fn f() {let e {mut c, b: (Foo::b..), x: (..5), ..} = (..=((&(&d)))); (|| -> ! {(x, x, false)});}
+fn f() {const d: (fn(_: fn(d: fn(_: number) -> str) -> dyn U, !)) = ..c * y < break;}
+ fn f() {const d: (fn(_: fn(d: fn(_: number) -> str) -> dyn U, !)) = (..((c * y) < (break)));}
+fn m() {fn f ( ) { move || -> T { } ; let - 1 : self self :: Foo else { e >> 1 } ; }}
+ 
+fn f() {d..c; match (e) {d => c[7], | x @ _ => {let _: number = true else {}; a;}, }}
+ fn f() {(d..c); match (e) {d => c[7], x @ _ => {let _: number = true else {}; a;}}}
+fn m() {fn f ( ) { pub use crate | :: y :: { self } ; crate :: fn :: < Bar : T > ; }}
+ 
+fn f() {d(match 7 {| c if d && self => {} }, b {x, b: d, e: self, ..self}, ); c.2.2;}
+ fn f() {d(match 7 {c if (d && self) => {}}, b {x, b: d, e: self, ..self}); c.2.2;}
+fn a() where Bar: str + str, T: str + Foo {for true in c {x} ? ; for b in b {d} - 1;}
+ fn a() where Bar: str + str, T: str + Foo {for true in c {x}?; for b in b {d} (-1);}
+fn m() {fn f ( ) { let ( _ | 7 ) = ( x ) else { let mut a @ false if = b % c ; } ; }}
+ 
+fn f() {(true) >= self.1.2; enum number<Foo, number> {T, number {e: Foo, y: _}, Bar}}
+ fn f() {((true) >= self.1.2); enum number<Foo, number> {T, number {e: Foo, y: _}, Bar}}
+fn f() {move || -> [T] {self; let d = self; self;}?; a? <= (false.c(x, "s", false));}
+ fn f() {(move || -> [T] {self; let d = self; self;})?; (a? <= (false.c(x, "s", false)));}
+fn m() {fn f ( ) { > let [ ] : & mut Foo let mut d @ 1 ..= 5 : ! = match { } { } ; }}
+ 
+fn m() {fn f ( ) b false < 1 ; let ( | 2.5 ) else { let _ = c ; let d = self ; } ; }}
+ 
+struct Foo<U, str>(#[a]pub(crate) Foo, /// d\n!, /// d\npub(super) dyn d::Foo::number);
+ struct Foo<U, str>(#[a] pub(crate) Foo, /// !, /// pub(super) dyn d::Foo::number);
+fn m() {fn f ( match { loop { return ; 7 - 7 } - 1 ; { b ? ; e ( c , c , a ) } ? ; }}
+ 
+fn f() {[match c {| _ | _ => {x} }; match true {| 7 if e && let | x = self => y, }];}
+ fn f() {[match c {(_ | _) => {x}}; match true {7 if (e && (let x = self)) => y}];}
+fn f() {{match x {x: for _ in b {}} {(| (2.5 | _)) =>  - self..!b, } .a() (a)} && b;}
+ 
+fn m() {fn f ( ) { ( e | true ) & & break for _ in b { } ; let ( | 2.5 ) = a { } ; }}
+ fn m() {fn f() {(((e | true)) & (&(break for _ in b {}))); let (2.5) = a {};}}
+fn m() {fn f ( ) { { y } ( ) ; let y : crate U :: U = loop { self } . 2 else { } ; }}
+ 
+fn m() {fn e ( mut e : U , crate :: e :: d : T ) -> ( _ : T ) -> fn ( . ) -> str { }}
+ 
+fn m() {fn f ( ) { trait Bar < U , > { fn x ( b : Foo , .. 5 : ! ) { self } } 1 .. }}
+ fn m() {fn f() {trait Bar<U> {fn x(b: Foo, (..5): !) {self}} (1..)}}
+fn m() {fn f ( ) { self << d ; for ..= 5 in a ? self { let "s" : Foo = self ; self }}
+ 
+fn f() {let d @ y = (a) << while let | x = e {}; let ((_ | _) | _) = b {a, x: a, e};}
+ fn f() {let d @ y = ((a) << while (let x = e) {}); let ((((_ | _)) | _)) = b {a, x: a, e};}
+fn f() {for Foo::a::a in false > true {match 2.5 {false | _ => {} } - 1; c; 7} && b;}
+ fn f() {for Foo::a::a in (false > true) {match 2.5 {(false | _) => {}} (-1); c; 7} (&(&b));}
+fn f() {super::super::a::c {x: b {, ..'b: {x}}, d, x}; self /= 7..={}.x(b, 'b: {;});}
+ 
+fn f() {(c {c: self, x: 2.5, b: y, ..self}) * while a && let | d = d {} ^ (b, e, y);}
+ fn f() {(((c {c: self, x: 2.5, b: y, ..self}) * while (a && (let d = d)) {}) ^ (b, e, y));}
+fn m() {const b : ( Bar ) = self < :: self > e ..= self / match 2.5 { } / b >= , c ;}
+ 
+impl<str, T: T + self::Foo, Bar: str::str> crate::Bar::number for fn(_: Foo, e: T) {}
+ impl<str, T: T + self::Foo, Bar: str::str> crate::Bar::number for fn(_: Foo, e: T) {}
+fn m() {fn f ] ) { match c <<= 1 { x if c || y => self . x , } ; ( 1 ) >>= ( 7 ) ; }}
+ 
+fn f() {loop {"s"; let 7 else {};} if let (_ | _) = c {let c = a; {y} - 1; ; 1} = b;}
+ 
+fn f() {e <= for e {, ..} in b? {self; #[derive(Clone, Copy)] struct Bar<>(); c; b};}
+ 
+fn f() {2.5? * x != c?; 'b: {e; loop {b} = b; e; self} == a.x(c, self, c) | b[true];}
+ 
+fn f() {|d, _: number| 1 + (self); for -1..=2 in  - self > for _ in self {y} {} - 1;}
+ fn f() {(|d, _: number| (1 + (self))); for ((-1)..=2) in ((-self) > for _ in self {y}) {} (-1);}
+type str = str where &&Foo<T>: number + super::super::Bar + self::Bar::Foo<_, Foo>, ;
+ type str = str where &&Foo<T>: number + super::super::Bar + self::Bar::Foo<_, Foo>;
+fn f() {let (<[Foo]>::a::a, _ | (| (_)), ([..])) = x..[e.d::<>(); |x| true] else {};}
+ fn f() {let (<[Foo]>::a::a, (_ | ((_))), ([..])) = (x..[e.d(); (|x| true)]) else {};}
+fn f() {(7); let (a @ x | (| true), str::y::<U, U, str> {}) = self && x == 7 - self;}
+ fn f() {(7); let ((a @ x | (true)), str::y::<U, U, str> {}) = (self && (x == (7 - self)));}
+fn m() {fn f ( ) { let e else { 1 ( ) c let ( .. , y ) = true < true ; e % d ; } ; }}
+ 
+fn f() {for ((| mut e)) in 7 <= self ^ e[7]? {; let self::b {x, y, mut d, ..};} - 1;}
+ fn f() {for ((mut e)) in (7 <= (self ^ e[7]?)) {; let self::b {x, y, mut d, ..};} (-1);}
+fn m() {fn f ( ) { if [ d ; 'a : loop { } ] && - { b true ; 1 ; false } { } && b ; }}
+ 
+fn m() {fn f ( ) { e { y , a , d } ; self != 7 & move | _ : str , | -> Foo { { } ; }}
+ 
+fn m() {fn f ( ) { while self && let 1 true = y && let | y = x { e } >> self ^ y ; }}
+ 
+fn f() {let e(mut b, .., ..): fn(_: [T], ) -> super::T = 2.5 || self == self > self;}
+ 
+fn m() {fn f ( ) { let mut c : 2 && [ T ] = for c in { , { let b : U ; } ; ( e ) ; }}
+ 
+fn f() {let a::b..=Foo::c = while (e) && (b) {a; self}[d >>= 2.5 - move |"s"| self];}
+ fn f() {let (a::b..=Foo::c) = while ((e) && (b)) {a; self}[(d >>= (2.5 - (move |"s"| self)))];}
+fn m() {fn f ( ) { { 7 ? ; x == a ; self >> b } . ( ) d [ true << [ self ; 2.5 ] ; }}
+ 
+fn m() {fn f ( ) { loop { { break ; for 2.5 use y { } ; 2.5 ; } - 1 ; 'b : { b } ; }}
+ 
+fn m() {fn f ( ) { let 7 = self else { self ; => } ; loop { e ; self ; x } . a ( ) }}
+ 
+fn f() {(for _ in a {} &= d); for 1.. in e { for 2.5 in for y in true {} {a; self;}}}
+ fn f() {((for _ in a {} &= d)); for (1..) in e {for 2.5 in for y in true {} {a; self;}}}
+fn m() {fn b ( a : _ , ( _ ) : & Foo < : T > , _ : self :: str < [ Foo ] , > > ) { }}
+ 
+fn f() {{} .a() while 1 > self * (true) && let | (a) = b {y: e, ..b} && "s" >= y {};}
+ 
+fn m() {fn f ( ) { [ e ; y ] [ y ? ] ( ) ; if || -> dyn T { let _ ; } { a || y } ; }}
+ fn m() {fn f() {[e; y][y?](); if (|| -> dyn T {let _;}) {(a || y)};}}
+fn f() {loop {let (| false) = self <= self; c *= self;} (a) ; {; { 1} (a) ; b} (a) ;}
+ fn f() {loop {let (false) = (self <= self); (c *= self);} (a); {; {1} (a); b} (a);}
+fn m() {fn f ( ) { ( for a @ _ * "s" { let c : U = false else { } ; true ; } ) ; 1 }}
+ 
+fn f() {loop {match c {| _ => y, }; || a; let d @ 2.5 = b %= 7 else {7; false};} e?;}
+ fn f() {loop {match c {_ => y}; (|| a); let d @ 2.5 = (b %= 7) else {7; false};} e?;}
+fn m() {fn f ( ) { ( return impl ) ; break match e { } - 'b : { d ; ; y ; self } ; }}
+ 
+fn f() {loop {}; if (x) && d {y; b; e;} else {let _: T = 1; self; a} > x += "s" / a;}
+ 
+fn f() {let -2.5: ((b::T::number)) = &|2.5, mut a, mut b: !| (y) else {..; y < 1.y};}
+ fn f() {let (-2.5): ((b::T::number)) = (&(|2.5, mut a, mut b: !| (y))) else {(..); (y < 1.y)};}
+fn m() {fn f ( ) { match = self >>= self { } >= ( for x in true { a } , c ? == ) ; }}
+ 
+fn m() {fn f ( ) { let d : str = && { d } ; for mut b b @ _ in x + "s" "s" { 1 } ; }}
+ 
+fn m() {fn f ( ) { const a : ( number ) = ( ) ) % ( ) ; false <<= match true ? ? ; }}
+ 
+fn f() {for c in 7() < self >> false.1 {let e = ..|_: T| -> Bar {}; {} .a() ;} && b;}
+ fn f() {for c in (7() < (self >> false.1)) {let e = (..(|_: T| -> Bar {})); {}.a();} (&(&b));}
+fn m() {fn f ( ) { 2.5 ? ; { false ; loop { } ? ; let 1 = self else { } ; } && b ; }}
+ fn m() {fn f() {2.5?; {false; loop {}?; let 1 = self else {};} (&(&b));}}
+pub fn c<str>(1..=5: Bar, [_, x | d, true | _]: &(impl Foo + Bar)) -> dyn str { self}
+ pub fn c<str>((1..=5): Bar, [_, (x | d), (true | _)]: &(impl Foo + Bar)) -> dyn str {self}
+fn f() {type number = dyn Foo; if let ..5 = for a in self {a} {let y: number;} && b;}
+ fn f() {type number = dyn Foo; if (let (..5) = for a in self {a}) {let y: number;} (&(&b));}
+fn f() {if let | ((_)) = if e && true && true {} else {}? && return { self ^ e} - 1;}
+ 
+fn m() {fn f ( ) { let - 2.5 = for a in a { , .. false } ^ false ^ { "s" . 2 use ; }}
+ 
+fn f() {match while let | _ = self && let | _ | "s" = self {} {} && &&y % a != true;}
+ fn f() {match while ((let _ = self) && (let (_ | "s") = self)) {} {} (((&(&(&(&y)))) % a) != true);}
+fn e<T: str + str + number, >(b(_, _): dyn U) -> U {..={d}; ; y + self(self..=true);}
+ fn e<T: str + str + number>(b(_, _): dyn U) -> U {(..={d}); ; (y + self((self..=true)));}
+fn f() {for _ in y % 1 {e; a; "s"; b}; let 2.5: Foo = for y in <Foo>::y::d::<> { y};}
+ fn f() {for _ in (y % 1) {e; a; "s"; b}; let 2.5: Foo = for y in <Foo>::y::d::<> {y};}
+fn f() {super::d {b: 'a: loop {}[self[false]], a, ..(("s"))}; pub use crate::e as c;}
+ fn f() {super::d {b: 'a: loop {}[self[false]], a, ..(("s"))}; pub use crate::e as c;}
+fn f() {c(a *= self)?; false * true(&c, return true, ) & for (| "s") in (b) { self};}
+ fn f() {c((a *= self))?; ((false * true((&c), (return true))) & for ("s") in (b) {self});}
+pub fn c<str, Bar>(mut y: !) {for y in [e; "s"] {1; let _: Foo else {}; y} ; 2.5 | d}
+ 
+fn f() {; (if a && let | _ = x && let a | 1 = self {y} else {e}) == ..e >> x + self;}
+ fn f() {; ((if ((a && (let _ = x)) && (let (a | 1) = self)) {y} else {e}) == (..(e >> (x + self))));}
+fn f() {loop {((b));} && b; (self & self) / loop {y; let 7: number = x else {}; a;};}
+ fn f() {loop {((b));} (&(&b)); (((self & self)) / loop {y; let 7: number = x else {}; a;});}
+fn m() {fn f ( ) { "s" | == 1 != d ^ a >= e / self ; 7 let [ a ] && self . 2 ( ) ; }}
+ 
+fn m() {fn f ( ) { for 1 in while let 7 = x { } | b { b : 1 , b , c [ self } { } ; }}
+ 
+fn f() {'a: loop {let a: U else {c}; y; ; self} >= self <<= b.y::<>((b), b >>= 2.5);}
+ 
+fn m() {type number = _ where dyn str : super :: U + crate :: :: T :: str + number ;}
+ 
+fn m() {fn a < > ( ( 1 | 7 ) : [ & dyn Foo ] , [ 2.5 | false , "s" : T ) { c > & e }}
+ 
+fn m() {fn f ( ) { while let | "s" | _ = break 'a { return "s" mut } ; let x : _ ; }}
+ 
+fn f() {match e {_ if e => {} true => {} | 1 | false => self, }; let d(| y): T = ();}
+ fn f() {match e {_ if e => {}, true => {}, (1 | false) => self}; let d(y): T = ();}
+fn f() {{[super::super::a]; a != c; let 1 else { 1..=y}; b? < d} ? ; || -> str {d;};}
+ 
+fn f() {if let | _ = x ^ self >= b << y {x || d; loop {x;} ? ; 7?; break 'a} && b; ;}
+ fn f() {if (let _ = ((x ^ self) >= (b << y))) {(x || d); loop {x;}?; 7?; (break 'a)} (&(&b)); ;}
+fn m() {.. fn f ( ) { ( ..= ( self ) , [ loop { c } ; x [ e ] ] break 'a . 1.2 ) ; }}
+ 
+fn m() {fn f ( ) { { c } [ 'a : loop loop { } match ] / true . d ( ) .. ( self ) ; }}
+ 
+fn f() {*false & e | self - if let | [] = (1) && let x = for 7 in self {} {c; true};}
+ fn f() {(((*false) & e) | (self - if ((let [] = (1)) && (let x = for 7 in self {})) {c; true}));}
+fn f() {let crate::a::y::<Bar, number, >(| ..=5 | -1, (| "s")) = x >= self[false()];}
+ fn f() {let crate::a::y::<Bar, number>(((..=5) | (-1)), ("s")) = (x >= self[false()]);}
+fn m() {fn f ( ) { let mut b @ ( .. ) : == :: Bar = [ 2.5 ; 7 ] ? .. ; ..= false ; }}
+ 
+fn m() {fn f ( ) { let mut < ; return super :: super :: a :: c { e : _ , mut x } ; }}
+ 
+fn m() {fn f ( ) { let 1 : & Foo < T > = for _ in self self b } *= 2.5 2.5 [ a ] ; }}
+ 
+fn m() {enum Foo < > { T , T { b : ( Foo ) , x : number } , str ( >> & mut dyn ) , }}
+ 
+fn f() {2.5 || 2.5 && d && super::y::d::<!, !>; continue << while let | true = 7 {};}
+ fn f() {(2.5 || ((2.5 && d) && super::y::d::<!, !>)); ((continue) << while (let true = 7) {});}
+fn f() {y; let self::y::c(mut b @ a, ): [Bar] else {; true >> c.a::<>(self == "s")};}
+ 
+fn f() {let y = || self[if d {} else if let | true = a && let x = 7 && a {}] || (e);}
+ fn f() {let y = (|| (self[if d {} else if (((let true = a) && (let x = 7)) && a) {}] || (e)));}
+fn m() {fn f ( ) { let ( 2.5 | ( ( impl ) | * ) ) = < [ dyn T ] > :: e :: c ; .. ; }}
+ 
+fn m() {fn f ( ) { let a : str = * break ; * ( d , 2.5 , a ) | false < b % ( b ) ; }}
+ fn m() {fn f() {let a: str = (*(break)); (((*(d, 2.5, a)) | false) < (b % (b)));}}
+fn f() {e {x: d, e, x: d}; if super::super::e::<> && let (b | e) | y = x.1.2 {} - 1;}
+ fn f() {e {x: d, e, x: d}; if (super::super::e::<> && (let (((b | e)) | y) = x.1.2)) {} (-1);}
+fn f() {a != 7 + move |true, d| -> Foo {} <= Self::y::<fn(), str = (str), &&Foo<T>>;}
+ 
+fn m() {fn f ( ) { a != self * e < "s" ; let use a : .. ( str ) = { self ; d ; } ; }}
+ 
+fn m() {# [ derive ( Clone , Copy ) | ] struct number ( /// d\n ! , pub ( Bar ) ) +=}
+ 
+fn f() {[e; 7][false /= a]; if ("s") { self} else {let a: U = b; use self; self; 1};}
+ fn f() {[e; 7][(false /= a)]; if ("s") {self} else {let a: U = b; use self; self; 1};}
+enum U {Foo {b: fn() -> U, a: [((Bar))], y: crate::str::Bar<[(number)], Self::T, !>}}
+ enum U {Foo {b: fn() -> U, a: [((Bar))], y: crate::str::Bar<[(number)], Self::T, !>}}
+fn m() {fn f ( ) { let < Foo as number > :: d ( | b ) : _ = b ^ self || false || 1 }}
+ 
+fn m() {fn f ( ) { && [ c , 1 ] << a . x :: < number , U , number > ( e , self ) ; }}
+ fn m() {fn f() {((&(&[c, 1])) << a.x::<number, U, number>(e, self));}}
+fn m() {fn f ( ) { y "s" & match self { "s" if 1 => pub { y } , true => self , } ; }}
+ 
+fn f() {let (2.5 | b): (T); d.x >= 7.y::<>(y) && <_>::x::x::<[T], T, super::number>;}
+ fn f() {let ((2.5 | b)): (T); ((d.x >= 7.y(y)) && <_>::x::x::<[T], T, super::number>);}
+fn f() {for ((_) | a()) in 7 ^ a - 7 == false {self::d::y {x: a, c: 7, ..2.5}; y.2};}
+ fn f() {for (((_) | a())) in ((7 ^ (a - 7)) == false) {self::d::y {x: a, c: 7, ..2.5}; y.2};}
+fn f() {let (y | x): U = 1 else {/// x\nstruct Bar<>; for _ in 2.5 {y} .a()}; 7 >= c;}
+ fn f() {let ((y | x)): U = 1 else {/// struct Bar; for _ in 2.5 {y}.a()}; (7 >= c);}
+fn m() {fn f ( T { match c { | true | _ => 7 , _ if let | c = e => x , } in != a ; }}
+ 
+fn a(_: str, mut a: fn(a: Foo, b: Bar) -> self::Foo) where _: str + number {; &&self}
+ fn a(_: str, mut a: fn(a: Foo, b: Bar) -> self::Foo) where _: str + number {; (&(&self))}
+fn f() {while self && let | c | _ = 1 && let 2.5 | _ = y {}; match e {2.5 => 2.5, };}
+ fn f() {while ((self && (let (c | _) = 1)) && (let (2.5 | _) = y)) {}; match e {2.5 => 2.5};}
+fn f() {super::super::a {e: 1, ..self} * if let x = "s" && x && self {}; let 1 = ..;}
+ fn f() {(super::super::a {e: 1, ..self} * if (((let x = "s") && x) && self) {}); let 1 = (..);}
+fn f() {let 2.5; *2.5 != while 'a: loop {x} && self && let x = [x; false] {self; b};}
+ fn f() {let 2.5; ((*2.5) != while (('a: loop {x} && self) && (let x = [x; false])) {self; b});}
+fn f() {loop {pub fn e((| d): Self::str::<fn()>) { &x} {} - 1; ; (a)((false), )} ? ;}
+ fn f() {loop {pub fn e((d): Self::str<fn()>) {(&x)} {} (-1); ; (a)((false))}?;}
+fn m() {fn f ( ) { enum number b } let 1 ..= 5 = move || ( 2.5 ) || ( loop { } ) ; }}
+ 
+fn f() {match self() {b => "s"..d, | a if let [| d, 1] = x[self] => true < e, }.x();}
+ fn f() {match self() {b => ("s"..d), a if (let [d, 1] = x[self]) => (true < e)}.x();}
+fn m() {fn f ( ) impl while let | c = while / 7 && let | | ( b | x ) = ( x ) { } ; }}
+ 
+fn m() {fn f ( ) { || -> ( if U , U ) { } ; ( < number as number > :: + :: e ? ) ; }}
+ 
+fn f() {let (("s" | _)) = x {a, a: true, x, ..self} >= if let | d = self {} else {};}
+ fn f() {let ((("s" | _))) = (x {a, a: true, x, ..self} >= if (let d = self) {} else {});}
+fn m() {fn d ( 2.5 : self < str > :: str :: T , "s" ..= dyn T , y @ 7 : T ) -> _ { }}
+ 
+fn f() {'a: loop { b}; match {}.1.2 {| b => &mut (c) >= <Foo as Bar>::b::d {} } = b;}
+ 
+const d: (Bar) = match c {| false | true => b, } - e {y, x: false} ^ ['b: {b}; "s"?];
+ const d: (Bar) = ((match c {(false | true) => b} - e {y, x: false}) ^ ['b: {b}; "s"?]);
+fn f() {(d ^ 2.5); (while 2.5 && let | false = x && a {}, 'a: loop {}, false ^ 2.5);}
+ fn f() {((d ^ 2.5)); (while ((2.5 && (let false = x)) && a) {}, 'a: loop {}, (false ^ 2.5));}
+fn m() {fn f ( ) { let c : ( T ) = d * "s" else { e ; for 2.5 in e { - 1 ; 7 ; b ; }}
+ 
+fn m() {fn f ( ) { ( { b } ) *= if self && let 7 = a ! self { a } [ 1 ..= self ] ; }}
+ 
+fn f() {let ..=5 = e == 1 % 7.2 else {for c in false {b}; let (_, _): T; if e {a};};}
+ fn f() {let (..=5) = (e == (1 % 7.2)) else {for c in false {b}; let (_, _): T; if e {a};};}
+fn m() {fn += f ( ) { ; loop { 'b : { y } .. return y ; let 1 : U = ( ) ; } && b ; }}
+ 
+fn f() {|| -> Foo {-self; let -1..=2 = Self::y::e {x, e: x}; self}; match *c..=d {};}
+ fn f() {(|| -> Foo {(-self); let ((-1)..=2) = Self::y::e {x, e: x}; self}); match ((*c)..=d) {};}
+fn m() {pub fn c ( b : Self :: str :: U :: < > ) -> ( Bar 2 { let 2.5 : U = c self }}
+ 
+enum str where &mut dyn Foo: self::number::T + super::U<T = &&Foo<T>, U, dyn Bar> {T}
+ enum str where &mut dyn Foo: self::number::T + super::U<T = &&Foo<T>, U, dyn Bar> {T}
+fn m() {use a :: x :: { { super :: e as b , crate :: e :: * } , d struct :: d :: * ;}
+ 
+fn m() {fn f #[a] ( ) { let ( a | mut e ) = ..= 7 > b ( self - 2.5 > self .. b ) ; }}
+ 
+fn m() {fn f ( ) { continue ; && self ? c ( true < c , .. , while x && "s" { } ) ; }}
+ 
+fn f() {let ..=5: fn() -> U = (7).d(for 7 in "s" {}, self..d, b -= e); (a, self, a);}
+ fn f() {let (..=5): fn() -> U = (7).d(for 7 in "s" {}, (self..d), (b -= e)); (a, self, a);}
+fn m() {fn f ( ) { return ! d struct false ; [ ( y ) , self [ x ] , self ] ^ [ ] ; }}
+ 
+impl _ where fn() -> T: crate::U::Foo::<fn(e: Foo, T, _: number), &Foo<T>, > + str {}
+ impl _ where fn() -> T: crate::U::Foo<fn(e: Foo, T, _: number), &Foo<T>> + str {}
+fn m() {fn f ( ) { .. if "s" -= a && - _ = ( a ..= self ) { 1 ; true << self } ? ; }}
+ fn m() {fn f() {(..if ("s" -= ((a && (-_)) = ((a..=self)))) {1; (true << self)}?);}}
+fn f() {let x: dyn U::T else {; c + self <= ..=a; break 'a self > (); break return};}
+ 
+fn f() {let ((| 1) | mut a @ d) = &&e *= e - e & d else {; for y(7) in break 'a {}};}
+ fn f() {let (((1) | mut a @ d)) = ((&(&e)) *= ((e - e) & d)) else {; for y(7) in (break 'a) {}};}
+fn f() {loop {c; a.e::<Bar, T, Foo>(self, b, true)}; let b @ [[1, _, | y] | -1, ..];}
+ fn f() {loop {c; a.e::<Bar, T, Foo>(self, b, true)}; let b @ [([1, _, y] | (-1)), ..];}
+fn f() {let e @ [_, [| y | _, d]] = e >>= true * {x}() else {(self); ['b: {}; (b)]};}
+ fn f() {let e @ [_, [(y | _), d]] = (e >>= (true * {x}())) else {(self); ['b: {}; (b)]};}
+fn f() {c + self >> match c {c if "s" => a, | b if let | b | true = b && 7 => {}, };}
+ fn f() {((c + self) >> match c {c if "s" => a, b if ((let (b | true) = b) && 7) => {}});}
+fn f() {let (_ | y) = while let b = false && let | 1 = b && c {e}; let b: ! = 7.1.2;}
+ fn f() {let ((_ | y)) = while (((let b = false) && (let 1 = b)) && c) {e}; let b: ! = 7.1.2;}
+fn f() {let y(| (d | 1), ..): ! = 'a: loop {self; ; let y = e;} / <Foo as str>::c.a;}
+ fn f() {let y(((d | 1)), ..): ! = ('a: loop {self; ; let y = e;} / <Foo as str>::c.a);}
+fn f() {let (| (e), | mut b @ 2.5, (e)) = |_, _: U, 1: U| x != e else {; ;}; return;}
+ fn f() {let ((e), mut b @ 2.5, (e)) = (|_, _: U, 1: U| (x != e)) else {; ;}; (return);}
+fn m() {const b : ( number ) = 'b : { self ; } ? ( 1 ? . y ( ) , ( self self ] ) ) ;}
+ 
+fn m() {fn f ( ) { const a : ( number ) = move [ mut a , c .. , ] | -> [ T ] { } ; }}
+ 
+fn m() {fn f ( ) for { let "s" = return x . b else { .. } ; return ..= ..= ( b ) ; }}
+ 
+fn m() {const a : ( number ) = ( while ( self ) ) << break self break << self .. e ;}
+ 
+fn m() {fn f ( ) { const b : ( ! break ) = ( ( c ) , || -> Foo { a } } | break ) ; }}
+ 
+fn m() {fn f ( ) { let ( 1 1 ) : & mut [ T ] = for y in b { } else { c } ; "s" + ; }}
+ 
+fn m() {fn f ( ) { < Foo as U > :: c :: x |= self ( self , self ) != => continue ; }}
+ 
+fn f() {..=(e).d(self != for _ in e {}, d * a[true], (while let _ = true && e {c}));}
+ fn f() {(..=(e).d((self != for _ in e {}), (d * a[true]), (while ((let _ = true) && e) {c})));}
+fn m() {fn fn f ( ) { loop { e || false ; ; ; a *= self } - 1 ; self || 1 || ( ) ; }}
+ 
+fn m() {fn f ( ) { let += ( d , b @ _ , ( | 7 ) ) : ( ! ) = else . d ( ) + d > x ; }}
+ 
+fn m() {fn f ( ) { let c { mut e , .. } : & mut dyn Foo = y + self %= = -= 2.5 ; ; }}
+ 
+impl<str: <number>::Bar<!> + , str> U for Bar {fn d((| _): _, (| y): [!]) -> [str] ;}
+ 
+fn f() {loop {1 <= 2.5;} - 1; let ((true | _) | -2.5, b): dyn str = e & b <= b.c(b);}
+ fn f() {loop {(1 <= 2.5);} (-1); let ((((true | _)) | (-2.5)), b): dyn str = ((e & b) <= b.c(b));}
+#[derive(Clone, Copy)] struct str(/// d\npub(super) fn() -> Foo, pub(super) Foo, str);
+ #[derive(Clone, Copy)] struct str(/// pub(super) fn() -> Foo, pub(super) Foo, str);
+fn f() {1 + 2.5.e(if let | _ = a {} else {d}, 7.1.2, c, ); d.a(self, "s", self).1.2;}
+ fn f() {(1 + 2.5.e(if (let _ = a) {} else {d}, 7.1.2, c)); d.a(self, "s", self).1.2;}
+fn m() {fn f ( ) { "s" ( e . x ( ( self ) ) != ( [ 7 , a , self , ] , 1 * self ) ; }}
+ 
+fn y(x: Foo, c(_, | e): dyn Bar, d: _) -> ((Bar)) {let _: (Bar); false <<= x = d..=b}
+ fn y(x: Foo, c(_, e): dyn Bar, d: _) -> ((Bar)) {let _: (Bar); (false <<= (x = (d..=b)))}
+fn m() {fn f ( ) { "s" ? && ; while self && let true = false && let .. = e { x } ; }}
+ 
+fn m() {fn f ( ) { ; [ y , ( 2.5 ) , true == self ] && match match false { } { } ; }}
+ fn m() {fn f() {; ([y, (2.5), (true == self)] && match match false {} {});}}
+fn m() {fn f ( ) { while let break break | a = return ( b ) && ( a ) { ( ) ; a } ; }}
+ 
+fn m() {fn f ( ) { if continue 'a && 2.5 ..= y { d } ( a ) ; loop { y ; self } b ; }}
+ fn m() {fn f() {if (((continue 'a) && 2.5)..=y) {d} (a); loop {y; self} b;}}
+fn f() {match if self && 1 && x {b} else {} == 2.5 += 2.5 {| d => (2.5).1.2, } && b;}
+ fn f() {match ((if ((self && 1) && x) {b} else {} == 2.5) += 2.5) {d => (2.5).1.2} (&(&b));}
+fn f() {let -2.5: T = (match b() {}); let mut b @ -2.5: Bar = ..7? <= (self) || &&b;}
+ fn f() {let (-2.5): T = (match b() {}); let mut b @ (-2.5): Bar = (..((7? <= (self)) || (&(&b))));}
+fn f() {if let | b = (d -= self) && let | 2.5 = &true & false {{self; d} self} (a) ;}
+ fn f() {if ((let b = ((d -= self))) && (let 2.5 = ((&true) & false))) {{self; d} self} (a);}
+fn f() {match a? {y {} | x @ _ => false?, | mut a @ d => a.b::<Bar, Bar, >(), } - 1;}
+ fn f() {match a? {(y {} | x @ _) => false?, mut a @ d => a.b::<Bar, Bar>()} (-1);}
+fn f() {match self || x %= (2.5) {str::a::<> => e.y(!self), | e => { 'b: {}} } && b;}
+ fn f() {match ((self || x) %= (2.5)) {str::a::<> => e.y((!self)), e => {'b: {}}} (&(&b));}
+fn f() {let 1.. = (b * self) else {let 2.5: str = self[7] else {}; d ^ e}; y? + c..;}
+ fn f() {let (1..) = ((b * self)) else {let 2.5: str = self[7] else {}; (d ^ e)}; ((y? + c)..);}
+fn m() {fn ( ) { x / self ..= .. / Self :: c { b , .. 2.5 } ..= while self { e } ; }}
+ 
+fn m() {fn f ( ) { x < x << c y :: < T > ( 2.5 , b , x , ) >= break 'a .. struct ; }}
+ 
+fn m() {fn f ( ) { self * a ? = ( ( ( "s" , self fn ) ) ) ; break 'a match b { } ; }}
+ 
+fn m() {fn f ( ) { let mut e = ( { y } ) ; for [ ] match in loop { } { [ ] ; } let }}
+ 
+fn f() {(match e {false => {x} | 1 | "s" if let d = x => {} "s" | e => 7, }); !self;}
+ fn f() {(match e {false => {x}, (1 | "s") if (let d = x) => {}, ("s" | e) => 7}); (!self);}
+fn f() {let b: fn(number, e: T, x: number, ) = (a, 7, ) else {for "s" in 1 {} true};}
+ fn f() {let b: fn(number, e: T, x: number) = (a, 7) else {for "s" in 1 {} true};}
+fn f() {let c; for [y, ] in (self[y]) {self == self << (e, d, true); x / 7 != self;}}
+ fn f() {let c; for [y] in (self[y]) {(self == (self << (e, d, true))); ((x / 7) != self);}}
+fn f() {match 7 - true {| ("s" | true) => 'a: loop {} } let d(_, b, ..): T = e && d;}
+ fn f() {match (7 - true) {(("s" | true)) => 'a: loop {}} let d(_, b, ..): T = (e && d);}
+fn m() {fn f ( ) { e ( . d , b ) ; type Bar < > = ! where T : :: U + str + Bar , ; }}
+ 
+fn m() {fn f ( ) { ( self ) ? let true = | x , d , _ | e else mut self ; false } ; }}
+ 
+fn f() {; pub fn b(a: dyn number, _: !) -> &Foo {2.5 && a["s"..=c]; (y {b, x, ..b})}}
+ fn f() {; pub fn b(a: dyn number, _: !) -> &Foo {(2.5 && a[("s"..=c)]); (y {b, x, ..b})}}
+fn f() {let [b, (false | _) | mut e]: [&&dyn Foo] = e {d, e, .."s"}[e.c(b, self, )];}
+ fn f() {let [b, (((false | _)) | mut e)]: [&&dyn Foo] = e {d, e, .."s"}[e.c(b, self)];}
+fn f() {e + x {x: self, b, d, ..self} || match 2.5 {}.d; [].a >= true(self, b, x, );}
+ fn f() {((e + x {x: self, b, d, ..self}) || match 2.5 {}.d); ([].a >= true(self, b, x));}
+fn a<T, str, T>((b | _): (U), (7): crate::T, y: &Foo) -> Foo {; false() - "s".1.2; ;}
+ fn a<T, str, T>(((b | _)): (U), (7): crate::T, y: &Foo) -> Foo {; (false() - "s".1.2); ;}
+fn f() {fn a() {if 7 && let 2.5 = self {} else {}; self * self; 'b: {d}} (self | b);}
+ fn f() {fn a() {if (7 && (let 2.5 = self)) {} else {}; (self * self); 'b: {d}} ((self | b));}
+fn m() {fn f ( ) { y * d ; for -> { d : x , .. } in 1 >>= y { self ; e ; x } }}
+ 
+fn m() {struct T < in Foo , str > if ( /// d\n pub ( super ) Bar , # [ a ] U ) ;}
+ 
+fn f() {let true: (T, fn(U, c: number, _: T) -> str, ) = true..=self ^ 'b: {};}
+ fn f() {let true: (T, fn(U, c: number, _: T) -> str) = (true..=(self ^ 'b: {}));}
+fn m() {fn f ( ) ) { ( super :: c :: b ) << ( [ self ; false ] ) ; - => ( ) ; }}
+ 
+fn f() {e::c::a {x, x, a: false <= self, ..c + self}; c ^ 1 * self::a::e;}
+ fn f() {e::c::a {x, x, a: (false <= self), ..(c + self)}; (c ^ (1 * self::a::e));}
+fn f() {x.e::<U, str>(a, self) & d()[for "s" in 1 {c}[while x && let | 1 = c {e}]];}
+ fn f() {(x.e::<U, str>(a, self) & d()[for "s" in 1 {c}[while (x && (let 1 = c)) {e}]]);}
+fn f() {{b; b; x} == (b ^ self); [(self) >> self != self; for e() in *1 {true; 1}];}
+ 
+fn f() {let [e((_ | 1), [], c) | (mut e @ 1 | a::b..=Foo::c)]: Foo = continue;}
+ fn f() {let [(e(((_ | 1)), [], c) | ((mut e @ 1 | (a::b..=Foo::c))))]: Foo = (continue);}
+fn m() {fn f ( ) { self . e :: < Bar > ( : ) * a % self ; .. 'a : loop { 1 ; } ; }}
+ 
+fn m() {fn f ( ) { { ( ( self ) %= { a } ) ; 1 <= x ^= } e ) *= ( ..= b ) ; }}
+ 
+fn f() {match 7 = d {| (| y) => break c?, } (a) ; while b && d {d} % 2.5 || d;}
+ 
+enum Bar<T, number: <_ as str>::number + Self::Bar::Bar<> + super::str::Bar<>> {}
+ 
+fn f() {let y = || y[false].b(("s"), ) else {}; -while let | "s" = a {x} & &return;}
+ fn f() {let y = (|| y[false].b(("s"))) else {}; ((-while (let "s" = a) {x}) & (&(return)));}
+fn f() {if self > self..=return && let | -1 = [e / d; e()] {e || e; break} ? ;}
+ 
+fn f() {(d..a((self), true || c,  - self)); (self && "s") *= y[d]..=[2.5, c];}
+ fn f() {((d..a((self), (true || c), (-self)))); (((self && "s")) *= (y[d]..=[2.5, c]));}
+fn f() {true >= false?; y ^= d(loop {}, c <= false, {y}, ) || (d) || self?;}
+ fn f() {(true >= false?); (y ^= ((d(loop {}, (c <= false), {y}) || (d)) || self?));}
+fn m() {fn f ( ) { ; let _ = b ( y , super = super :: a , break 'a ) ; }}
+ fn m() {fn f() {; let _ = b(y, (super = super::a), (break 'a));}}
+fn m() {fn f ( ) { if b <<= b 1 . 1 - e . 2 && * d <<= :: d << { a } { } ? ; }}
+ 
+fn f() {("s"[self]) % [2.5 ^ x, false / self, a.d::<Foo>()]; ({} <= self);}
+ fn f() {(("s"[self]) % [(2.5 ^ x), (false / self), a.d::<Foo>()]); (({} <= self));}
+fn f() {c[d] >> e *= x; let y(_, d, ..) = self >= true + return true else {};}
+ fn f() {((c[d] >> e) *= x); let y(_, d, ..) = (self >= (true + (return true))) else {};}
+fn m() {fn f ( ) { for c @ [ 2.5 , true , c ] in 1 < if ? { false . 1 } = b ; ; }}
+ 
+fn f() {let (| y::c) = (c >= 2.5)[break 'a y {e: true, ..true}] else {};}
+ fn f() {let (y::c) = ((c >= 2.5))[(break 'a y {e: true, ..true})] else {};}
+fn m() {fn f ( ) { for - 2.5 in ( c << e ) { self -= self ( a in ; ( ) ? ; }}
+ 
+fn m() {fn f ( ) { & 2.5 == if let 2.5 = d { b } += else if let | .. e { y } ; }}
+ 
+fn m() {fn f ( ) { let for ( 1 ) in return . 2 { ( x ) ; a ..= a ; + self } ? ; }}
+ 
+fn f() {self(self, 7, y)["s".b::<number, number, T>(b)] + while a {} + x > false;}
+ fn f() {(((self(self, 7, y)["s".b::<number, number, T>(b)] + while a {}) + x) > false);}
+fn f() {[(self) >> 7 != self, 7]; trait U<U: a::number::Bar + , Bar, > {}}
+ fn f() {[(((self) >> 7) != self), 7]; trait U<U: a::number::Bar, Bar> {}}
+fn f() {x[|| self]..=|| true.b::<U, T>(x, self); match d {y: self - x, ..a..} {};}
+ 
+fn m() {fn f ( ) { self ? ; ! true * self ( & true let e .. 2.5 ( ..= ) ) ; }}
+ 
+fn m() {fn f ( ) { 2.5 ( - , d ) >>= "s" ^ d [ ( ( x ) <<= false >= self ] ; }}
+ 
+#[derive(Clone, Copy)] struct Bar(pub(super) _, #[a]pub [!], /// d\npub str, );
+ #[derive(Clone, Copy)] struct Bar(pub(super) _, #[a] pub [!], /// pub str);
+fn m() {fn f ( ) { .. [ ] == x { } loop in while y { d } != < T > :: a ; }}
+ 
+fn m() {fn f ( ) { type Bar < T , U , Bar > else dyn number ; break 2.5 && 1 ; ) }}
+ 
+fn m() {fn f ( ) { a >= a struct && ( "s" ) ..= while => return { self } ; }}
+ 
+fn b(Foo::b..: _, [d, 1]: str) {self.2[(d)]; (move |_: str| false); ({x});}
+ fn b((Foo::b..): _, [d, 1]: str) {self.2[(d)]; ((move |_: str| false)); ({x});}
+fn m() {fn f ( ) { let e = * c && 1 ; for _ in self ..= true { else y ; self } ; }}
+ 
+fn m() {fn f ( ) { 'b : { a ; ] let _ ; e ; a } ; { c ; ( 1 , x loop ) } ; }}
+ 
+fn m() {fn f ( ) { match match y * 1 - Foo :: y { } { } = b ; .. /= ( , a , c ) ; }}
+ 
+fn f() {match (y < 2.5) {-1..=2 if (c = 1) && (()) => move || -> Bar {2.5;}, };}
+ fn f() {match ((y < 2.5)) {((-1)..=2) if (((c = 1)) && (())) => (move || -> Bar {2.5;})};}
+fn f() {d.2; if let | super::d::e(_ | true, .., _, ) = true % self {} && b;}
+ fn f() {d.2; if (let super::d::e((_ | true), .., _) = (true % self)) {} (&(&b));}
+fn f() {loop {match super::x::y {}; ..; || while let x = self && b {e};} (a) ;}
+ fn f() {loop {match super::x::y {}; (..); (|| while ((let x = self) && b) {e});} (a);}
+fn f() {c + (y).y(break self <= match y {7 | _ => {}, | d => y, }, (b), x > d[{}]);}
+ fn f() {(c + (y).y((break (self <= match y {(7 | _) => {}, d => y})), (b), (x > d[{}])));}
+fn m() {fn f ( ) { ; { ( x [ false ] ) ; self | 2.5 + b /= true } . a ( }}
+ 
+fn f() {self % false.1.2 <= break 'a(while self {}, self, if x && e && a {y});}
+ fn f() {((self % false.1.2) <= (break 'a (while self {}, self, if ((x && e) && a) {y})));}
+fn f() {&mut while a {} % while let | true | a = y {a} <= (x); "s" ^ a << y;}
+ fn f() {(((&mut while a {}) % while (let (true | a) = y) {a}) <= (x)); ("s" ^ (a << y));}
+fn f() {self(x, b, 2.5) %= self ^ e; let x: <(str) as number>::number<!, str>;}
+ fn f() {(self(x, b, 2.5) %= (self ^ e)); let x: <(str) as number>::number<!, str>;}
+fn f() {break 'a return; const b: (<number>::str<crate::Bar, T, >) = !7(e);}
+ fn f() {(break 'a (return)); const b: (<number>::str<crate::Bar, T>) = (!7(e));}
+fn m() {fn } #[a] ) { a [ e ] . e ( ( y ) ) & ( y ) >> .. ; self % true .. . d ; }}
+ 
+fn f() {(c.1.2 != continue 'a); let _: ! = (e {x, d: 2.5, ..c} < loop {d});}
+ fn f() {((c.1.2 != (continue 'a))); let _: ! = ((e {x, d: 2.5, ..c} < loop {d}));}
+fn f() {let b((| (_))); let 2.5: ! = 2.5 >> 2.5 >= (false) *= 'a: loop {};}
+ fn f() {let b(((_))); let 2.5: ! = (((2.5 >> 2.5) >= (false)) *= 'a: loop {});}
+fn f() {e == 7 % while e && let y = y {e} > false.x::<U, T>("s", x)[(y)];}
+ 
+fn f() {for x in (true) {e; x;}(|| -> number {e} <= {e}, (self <= 1)); ;}
+ fn f() {for x in (true) {e; x;} (((|| -> number {e}) <= {e}), ((self <= 1))); ;}
+fn f() {for b @ false in if x {} else {} {loop {y} - 1; enum T<> {}}; 2.5 * self;}
+ fn f() {for b @ false in if x {} else {} {loop {y} (-1); enum T {}}; (2.5 * self);}
+fn m() {fn f ( ) { for a in a -> <= <= self { true ; let true : Bar = x ; b } ; }}
+ 
+fn f() {(d..x) || 7[self] < x?; let self::b((), ) = break else { self || self.1};}
+ fn f() {(((d..x)) || (7[self] < x?)); let self::b(()) = (break) else {(self || self.1)};}
+fn c<T>(b {a: false, e}: fn(c: T, y: dyn Bar), <_ as Bar>::x: ()) { continue | ()}
+ fn c<T>(b {a: false, e}: fn(c: T, y: dyn Bar), <_ as Bar>::x: ()) {((continue) | ())}
+fn m() {fn f ( == { let ( 1 ) : & mut [ T ] else { c ; "s" } ; 2.5 & else ; }}
+ 
+fn f() {fn y(_: str) where number: str + U + U +  { false?} e >>= e + self;}
+ fn f() {fn y(_: str) where number: str + U + U {false?} (e >>= (e + self));}
+fn f() {while continue && &self && y != self {self; self} >= loop {d}.2;}
+ 
+fn m() {| fn f ( ) { a == 2.5 struct y ; match ( self ) -= ( self ) { } = b ; }}
+ 
+fn m() {fn f ( ) { ( b ) >= [ d ; self ] ( c ; self != self |= 2.5 [ x ] &= .. ; }}
+ 
+fn m() {2 fn f ) { let y @ ( ( _ | 2.5 ) ) : T = b ^ e %= ( d ) ^= ( ( "s" ) ) ; }}
+ 
+fn f() {let (| (| _)): <Foo::U::<>>::U::Bar<(str)> = {self; a}; a(1, ) != "s"[x];}
+ fn f() {let ((_)): <Foo::U<>>::U::Bar<(str)> = {self; a}; (a(1) != "s"[x]);}
+fn m() {fn f ( ) { const x : ( ! ) = break 'a << ( y ) ^ "s" ; ( self ? ) . 1 ; -}
+ 
+fn m() {fn f ( mut { ( ) ; - if let .. = x { { y } << 7 && self ^= d ; }}
+ 
+fn f() {if (((self))) {false >> d += self; ([self; c]);} && b; let 1: U;}
+ fn f() {if (((self))) {((false >> d) += self); ([self; c]);} (&(&b)); let 1: U;}
+fn m() {fn f ( ) { & ( match a { a >> if let | _ = self => "s" , return ) ; .. ; }}
+ 
+fn f() {-continue 'a; for Foo::b.. in !<U as U>::e::x::<T, Bar> {a: c, ..y} {}}
+ 
+fn f() {if ..self < (self) * x ^ 7.x && let | c = b | a << 7 {;} ? ; move || ..b();}
+ 
+const e: (&[T]) = -match x {"s" => e, | _ if let "s" = 2.5 && let | 1 = 2.5 => x, };
+ const e: (&[T]) = (-match x {"s" => e, _ if ((let "s" = 2.5) && (let 1 = 2.5)) => x});
+fn m() {fn f ( ) { if match self { | x => { c } , _ use => { } } 2 self ; c } }}
+ 
+fn m() {fn f ( ) { ( 7 ) && let - 1 = self &= c && false ( 2.5 , y ) { } = b ; }}
+ 
+fn f() {[1?, "s"]; if let | (_) = (self) - self &&  - [c] { y >= e} (a) ;}
+ fn f() {[1?, "s"]; if ((let (_) = ((self) - self)) && (-[c])) {(y >= e)} (a);}
+fn f() {|b: !, x {d: -1..=2}, x| -> (<Foo>::Foo) { e {e, ..d}}; ((a))..'a: loop {};}
+ fn f() {(|b: !, x {d: ((-1)..=2)}, x| -> (<Foo>::Foo) {e {e, ..d}}); (((a))..'a: loop {});}
+fn m() {fn f ( ) { match [ 2.5 >> , ] { ( .. , true , _ , ) => use a , } ; }}
+ 
+fn f() {; match self >> self {| (2.5) | true if (b) && true ^ a => b, };}
+ fn f() {; match (self >> self) {((2.5) | true) if ((b) && (true ^ a)) => b};}
+fn m() {fn f ( ) { let ( | _ ) : : else ! = ( ( & mut 1 ) ) ; let 1 ..= 5 ; }}
+ 
+fn m() {fn f ( ) { y ( self , true , self , ) -= 'b : while { } ( ) crate :: x ; }}
+ 
+fn m() {fn f ( ) { ( self ) ; let [ | _ , c pub , 7 ] = return 2.5 else { b } ; }}
+ 
+fn m() {fn e ( ( _ | 7 ) : str ) { e ; ? fn d < < Foo , > ( y @ 2.5 : Bar ) { } x }}
+ 
+fn f() {for (Self::d::e(y | b)) in ("s").d::<[U], Foo, U, >() {{x}; "s" > "s";};}
+ fn f() {for (Self::d::e((y | b))) in ("s").d::<[U], Foo, U>() {{x}; ("s" > "s");};}
+fn m() {fn f ( let ) { match struct * 'a : loop { d } { } ; ..= ( self ) < y ; }}
+ 
+fn f() {for c {y, x: y} in (self) >= while c {e} {(a); (a)}; return self > 7;}
+ fn f() {for c {y, x: y} in ((self) >= while c {e}) {(a); (a)}; (return (self > 7));}
+fn f() {2.5..=self < (false)..; const c: (str) = move || c | 2.5 *= a.2;}
+ 
+fn m() {pub use super :: y let :: { super :: a :: * , super :: super :: d :: if } ;}
+ 
+fn f() {(self.y::<str, str>(self)) > ("s") >= y; break..break 'a | 'a: loop {d};}
+ 
+fn f() {let <str as Bar>::x::e: str; d << 2.5 && (y) || 'b: {} * [c; y];}
+ fn f() {let <str as Bar>::x::e: str; (((d << 2.5) && (y)) || ('b: {} * [c; y]));}
+fn m() {fn f ( ) { ( ( self ) ) ; x { b : 2 || "s" , : a , .. while x { } } ; }}
+ 
+fn f() {'a: loop {false; loop {} (a) ; d;}[for b in () {}]; (y)? + true..1.2;}
+ fn f() {'a: loop {false; loop {} (a); d;} [for b in () {}]; (((y)? + true)..1.2);}
+fn f() {|| if let _ = e && let | _ | b = d {} >> for 2.5 in b {}; || self?;}
+ fn f() {(|| (if ((let _ = e) && (let (_ | b) = d)) {} >> for 2.5 in b {})); (|| self?);}
+fn m() {fn d ( ) -> ( :: T , T , number ) { for _ in 7 { c } / false %= e }}
+ 
+fn m() {fn f ( 2 ) { ( break a % b ) ; self % >> self - self / ( a ) . b ; }}
+ 
+fn m() {fn f ( ) { for 2.5 in { } >> ! e { { } } ; move || 7 != - } 1 ? ; }}
+ 
+fn a<>((d | _): (fn()), (): ((!)), a: [<T>::str::U], ) -> &(T, U) { return a < y}
+ fn a(((d | _)): (fn()), (): ((!)), a: [<T>::str::U]) -> &(T, U) {(return (a < y))}
+fn m() {fn f ( ) { ; while let false | a = 7 && 2.5 { c } >>= 7 | self }}
+ 
+fn m() {= fn f ( ) 'a { loop { } && b ; ( 1 ) < { } >= continue 'a >> 7 || true ; }}
+ 
+fn m() {fn f ( ) { false + .. > || self < 2.5 ; 'a loop { for _ in in e { } } ; }}
+ 
+fn m() {fn f ( ) { 'b : { c ; } ; [ "s" ; a ] % move | >> _ : U | -> str { d } ; }}
+ 
+fn f() {for () in move || -> &mut [T] {; a; y} {{ self} false; true <= 1;} && b;}
+ fn f() {for () in (move || -> &mut [T] {; a; y}) {{self} false; (true <= 1);} (&(&b));}
+fn m() {fn f ( ) { match "s" .. .. { | a => { "s" ; } } . a ( ) - d ; >> }}
+ 
+fn f() {let mut d: <Foo>::U::str::<dyn number> = (a)? >> self[true] / self;}
+ fn f() {let mut d: <Foo>::U::str<dyn number> = ((a)? >> (self[true] / self));}
+fn m() {fn f ( ) { { } ; break 'a { let 2.5 return = self if ; a ; false ; c } ; }}
+ 
+fn f() {let e; match self * d {| b if (a) && for e in c {e} => b -= 2.5, }}
+ fn f() {let e; match (self * d) {b if ((a) && for e in c {e}) => (b -= 2.5)}}
+fn f() {let -1 = while 1? && (a) && let Self::d(.., _) = [x; b] {7; a; ; d};}
+ fn f() {let (-1) = while ((1? && (a)) && (let Self::d(.., _) = [x; b])) {7; a; ; d};}
+fn m() {fn f ( ) { loop { for 1 in a { } ; < Bar as str : > :: x :: ..= } ( a ) ; }}
+ 
+fn f() {(for b in self {c}) / break 'a; while self %= c && c {self; [true; e]};}
+ fn f() {((for b in self {c}) / (break 'a)); while (self %= (c && c)) {self; [true; e]};}
+fn f() {for ((d | _) | e) in self < .."s" {let (_ | e) = d {d, x, b}; return} && b;}
+ fn f() {for ((((d | _)) | e)) in (self < (.."s")) {let ((_ | e)) = d {d, x, b}; (return)} (&(&b));}
+fn m() {fn f ( ) { ( d ) pub while , let | d = self && let .. = true { a } ; }}
+ 
+fn m() {fn f ( ) { move || -> && dyn Foo { ; let else { } ; self ..= ; ; }}
+ 
+fn m() {fn c ( ) { a ? ^ ( a ) ..= [ false >> self ; y .. false ] ; match}
+ 
+fn m() {fn f ( ) { self / y ? -> . b ( ; let 1 : ! = .. & ( a ) - d / true ; }}
+ 
+fn f() {let -2.5 = (Foo::d::e {x}) <= for [x, x, _] in continue {c; y; x}; self.2;}
+ fn f() {let (-2.5) = ((Foo::d::e {x}) <= for [x, x, _] in (continue) {c; y; x}); self.2;}
+fn m() {fn f ( ) { let true = ( -> , y , ) loop self % c ; let mut e ; }}
+ 
+fn f() {let mut y: ! = (2.5); match true |= self {| mut a if -b => {b; d; 7} } ? ;}
+ fn f() {let mut y: ! = (2.5); match (true |= self) {mut a if (-b) => {b; d; 7}}?;}
+fn m() {mut number = dyn str where < ( Foo , U ) > :: str : < ! if as U > :: T ;}
+ 
+fn m() {fn f ( ) { 'a : { d } | false . 1.2 != self ( 1 , e ) % "s" <= pub ; }}
+ 
+fn f() {self & 7() && continue 'a << for a in e {d}; {let 2.5: number = d;};}
+ fn f() {((self & 7()) && ((continue 'a) << for a in e {d})); {let 2.5: number = d;};}
+fn f() {x {e: (for "s" in b {a}), b, y: continue 'a, ..for true in false {d}..}; ;}
+ fn f() {x {e: (for "s" in b {a}), b, y: (continue 'a), ..(for true in false {d}..)}; ;}
+fn f() {{; type number<U> = !; move |y: number, _: number| -> Foo {e}; ..=7} .a()}
+ fn f() {{; type number<U> = !; (move |y: number, _: number| -> Foo {e}); (..=7)}.a()}
+pub fn d<U, T>() -> _ {(self[self]); match &&a -= 1 {} ? ; self..=self[7 / d];}
+ pub fn d<U, T>() -> _ {(self[self]); match ((&(&a)) -= 1) {}?; (self..=self[(7 / d)]);}
+fn m() {fn f ( ) { while 2.5 2.5 . 1 { y } == for false in x { } & d . 2 ; }}
+ 
+fn f() {const c: (!) = <_>::x::x?; 1 ^ true[(7)] ^ (true..=e, (self), );}
+ fn f() {const c: (!) = <_>::x::x?; ((1 ^ true[(7)]) ^ ((true..=e), (self)));}
+fn m() {fn f ( ) { for b in 'a { let || _ : str = self ; b } >= return || y ; }}
+ 
+pub fn e() -> crate::T {'b: {use self;}; super::super::y::c; crate::e {e: 2.5(), y}}
+ pub fn e() -> crate::T {'b: {use self;}; super::super::y::c; crate::e {e: 2.5(), y}}
+fn m() {fn f ( ) { break 'a x .. ; continue != { a 2.5 + a , d : ( a ) , d } ; }}
+ 
+fn m() {fn f ( ) { while ( | 1 impl .. ) in - a ? { true & b ; d << b } ; }}
+ 
+fn m() {fn f ( ) { let super :: ( ) = x [ e ] | self match * "s" ; enum U { } }}
+ 
+fn f() {let d: str = c -= c += self |= false else {1 >= x; c; {self;} ? ;};}
+ fn f() {let d: str = (c -= (c += (self |= false))) else {(1 >= x); c; {self;}?;};}
+fn f() {let d @ x {d: e, a, mut d, ..} = for ..5 in (self, y, x, ) { b} >> ..=1;}
+ fn f() {let d @ x {d: e, a, mut d, ..} = (for (..5) in (self, y, x) {b} >> (..=1));}
+fn m() {fn f ( ) { let ( | - 1 ) while continue 'a ; c use ( ) [ continue 'a ] ; }}
+ 
+fn f() {match for (| false) in self.. {} {d @ <Bar>::x::<> if let -2.5 = d => b, };}
+ fn f() {match for (false) in (self..) {} {d @ <Bar>::x::<> if (let (-2.5) = d) => b};}
+fn m() {fn f f ( ) { let > true else { c ; impl U { const d : ( U ) = 7 ; } } ; }}
+ 
+fn f() {let x: Foo = return; while for _ in self {} << 1 && {} {y != e;};}
+ fn f() {let x: Foo = (return); while ((for _ in self {} << 1) && {}) {(y != e);};}
+fn f() {crate::a::<Foo: Bar + Foo + Foo> {a, ..&mut self % || -> number {}};}
+ fn f() {crate::a::<Foo: Bar + Foo + Foo> {a, ..((&mut self) % (|| -> number {}))};}
+fn c((_): dyn <super::Bar::number<Foo: Foo + T + number, T, T>>::Bar<>) -> ! {}
+ 
+fn f() {let x = () /= 7 < c.b else {}; const e: (y::U::Bar) = (1 % self);}
+ fn f() {let x = (() /= (7 < c.b)) else {}; const e: (y::U::Bar) = ((1 % self));}
+fn f() {let (| "s") = for _ in self {d; a; let d = self; self} >>= &1 > 2.5[self];}
+ fn f() {let ("s") = (for _ in self {d; a; let d = self; self} >>= ((&1) > 2.5[self]));}
+fn m() {fn f ) { - "s" != b * self ; [ c .. true , 7 << 1 , self ( ) ] ; }}
+ 
+fn f() {const a: ([Bar]) = a != "s" += e * c {x: e, ..1}; let super::super::x::y;}
+ fn f() {const a: ([Bar]) = ((a != "s") += (e * c {x: e, ..1})); let super::super::x::y;}
+fn f() {!move |_: T| -> T {e} *= b {y}; match d || y {[..] => self + y, }?;}
+ fn f() {((!(move |_: T| -> T {e})) *= b {y}); match (d || y) {[..] => (self + y)}?;}
+fn f() {e <= false || false..b; 'a: loop {if let 7 = e && b {x} - 1; a; self; d};}
+ fn f() {(((e <= false) || false)..b); 'a: loop {if ((let 7 = e) && b) {x} (-1); a; self; d};}
+fn m() {fn .. f ( ) { 1 [ c ] ; { ; b ; match self { -> } && b ; } . a ( ) }}
+ 
+fn f() {move || -> number {}(loop {e}, "s"(2.5, b)); true /= 2.5 && break 'a;}
+ fn f() {(move || -> number {})(loop {e}, "s"(2.5, b)); (true /= (2.5 && (break 'a)));}
+fn m() {fn f ( ) { .. c *= ^ if let | _ = b && let | 2 e = 7 && a { x } ; }}
+ 
+fn m() {fn f ( ) { let x : : T = d >> "s" if / while false && b { e } ; }}
+ 
+fn m() {fn f ( ) { let b = match self .. { c => { } , } ; if b && c { } + & = ; }}
+ 
+fn m() {fn f ( ) { ( self / false ) ; let - 1 ..= 2 = ( * ( self ) , b <<= x ) ; }}
+ fn m() {fn f() {((self / false)); let ((-1)..=2) = ((*(self)), (b <<= x));}}
+fn m() {fn f ( ) { impl < > ! => const e : ( self :: U :: U ) = 1 || && false ; } }}
+ 
+fn f() {let c {y, a, mut x} = move || break 'a self else {b == d; d; c};}
+ fn f() {let c {y, a, mut x} = (move || (break 'a self)) else {(b == d); d; c};}
+fn f() {c || "s" << match x {| 2.5 if self => {} 7 => {} }; let -1..=2: U = 'b: {};}
+ fn f() {(c || ("s" << match x {2.5 if self => {}, 7 => {}})); let ((-1)..=2): U = 'b: {};}
+fn f() {|| c >> (d); impl fn(&mut Foo, a: Foo::U::str, _: Bar) -> &&Foo {}}
+ fn f() {(|| (c >> (d))); impl fn(&mut Foo, a: Foo::U::str, _: Bar) -> &&Foo {}}
+fn m() {fn f ( ) { b & self ; match b fn _ _ if let x = 1 => b , | 7 => { } } ; }}
+ 
+fn m() {fn f ( ) { ( continue ) . 1 ; for b in true .. self [ ! 7 ] . { } - 1 ; }}
+ 
+fn f() {7 - true >> 2.5 % self; d?..self::a::<Bar, Foo = str> {y, b: a, ..true};}
+ fn f() {((7 - true) >> (2.5 % self)); (d?..self::a::<Bar, Foo = str> {y, b: a, ..true});}
+fn m() {fn f ( ) { ..= 1 .. . d ( ) ; let mut : _ = .. ( self ) <= true <= self ; }}
+ 
+fn f() {a[c] != self.1.2 < y.e(y += self); x ^ self %= a -= (false)..1 - self;}
+ 
+fn m() {trait U U < U > : e :: str + number || + where [ U ] : U + number + { }}
+ 
+fn m() {#[a] fn f ( ) { move || 2.5 ^ ! b && y ; for _ in a { } >= a . 1.2 ; }}
+ 
+fn m() {fn f ( ) { for ( x ) in ..= || self [ c ] >= || -> Foo { a } { } ( a ) ; }}
+ fn m() {fn f() {for (x) in (..=(|| (self[c] >= (|| -> Foo {a})))) {} (a);}}
+fn f() {{self(1, 2.5, e, ); T::y::a;}; let d = 'b: {}[for 2.5 in a {d}] - !return;}
+ fn f() {{self(1, 2.5, e); T::y::a;}; let d = ('b: {}[for 2.5 in a {d}] - (!(return)));}
+fn m() {fn f ( ) { ( || -> number { d ; let : 'a = b ; self ; "s" } ) ; }}
+ 
+fn f() {pub use {self::d, super::e as c, crate::y::{e as _, a as _, *}};}
+ fn f() {pub use {self::d, super::e as c, crate::y::{e as _, a as _, *}};}
+fn f() {match x {| false if true && let a = x => e, | 1 if self && true => {e} };}
+ fn f() {match x {false if (true && (let a = x)) => e, 1 if (self && true) => {e}};}
+fn f() {let _: <&&Foo<T> as Bar>::number = (break "s") else {e {y, e: y, e}; ;};}
+ fn f() {let _: <&&Foo<T> as Bar>::number = ((break "s")) else {e {y, e: y, e}; ;};}
+fn m() {fn f ( ) { while || -> str { c } { self ; let let y while ; } ; }}
+ 
+fn f() {{(x) | y < y; Self::x[a << true];} (a) ; a {e, a: b, d} << 'b: {a};}
+ fn f() {{(((x) | y) < y); Self::x[(a << true)];} (a); (a {e, a: b, d} << 'b: {a});}
+fn m() {fn f ( ) { while while let a = 7 .. c && 2 .. d { let : Bar ; 7 ; } { } ; }}
+ 
+fn f() {({}); loop {false..; (self) & super::d::<>; move || self *= <T>::y} (a) ;}
+ fn f() {({}); loop {(false..); ((self) & super::d::<>); (move || (self *= <T>::y))} (a);}
+fn f() {let 1 = 'b: {self; false; e}..!x.1.2 else { 2.5 - d((d), self..x)};}
+ fn f() {let 1 = ('b: {self; false; e}..(!x.1.2)) else {(2.5 - d((d), (self..x)))};}
+fn d() {break 7(self, false); self -= true(d.1.2); match self {} >>= a || 7;}
+ 
+fn m() {fn f ( ) { continue .. match x { 1 if * self && x => self , _ => x , } ; }}
+ fn m() {fn f() {((continue)..match x {1 if ((*self) && x) => self, _ => x});}}
+fn m() {fn f ( ) { mut << ( 1 ) ; let y = pub / x -= while let | _ = 2.5 { } ; }}
+ 
+fn f() {let mut c @ mut x @ (| "s") = (1)[true?]; d == true? << (y, false, 7) + e;}
+ fn f() {let mut c @ mut x @ ("s") = (1)[true?]; (d == (true? << ((y, false, 7) + e)));}
+fn m() {fn f ( ( ) { let ( mut b else @ .. 5 ) : U ; let mut b : && Foo ; }}
+ 
+fn m() {fn T ( ) { true . b ( e , true ) ..= true >> self ^ x ? < x ? ; }}
+ fn m() {fn T() {(true.b(e, true)..=(((true >> self) ^ x?) < x?));}}
+fn f() {(self) * match self {} < || 1(self, d); x(true..=2.5, 1 << b, "s" * false);}
+ fn f() {(((self) * match self {}) < (|| 1(self, d))); x((true..=2.5), (1 << b), ("s" * false));}
+fn f() {let e {mut b, y, x, ..}: U = a..[false] >> 1 % c(<number as T>::c, 1.1);}
+ fn f() {let e {mut b, y, x, ..}: U = (a..([false] >> (1 % c(<number as T>::c, 1.1))));}
+fn m() {fn f ( ) { match d { } %= false ( a , x ) / & ( b ) , b ( 1 , b , ) ) ; }}
+ 
+fn m() {fn f ( ) { let fn c @ a .. b : & mut Foo = & .. % || -> Bar { e } ; }}
+ 
+fn m() {fn f ( ) { return let x = continue >> match self { } ? { ; } ; }}
+ 
+fn f() {if [true, self, self] && 'b: {a} {let "s" = "s" else {b}; d} (a) ;}
+ fn f() {if ([true, self, self] && 'b: {a}) {let "s" = "s" else {b}; d} (a);}
+fn f() {self < 7 & break 'a({d} = b?, self..a < self?, continue != x << y);}
+ fn f() {(self < (7 & (break 'a (({d} = b?), (self..(a < self?)), ((continue) != (x << y))))));}
+fn f() {false[b]..false; self <= false << if let | _ = y && 1 && self {};}
+ fn f() {(false[b]..false); (self <= (false << if (((let _ = y) && 1) && self) {}));}
+fn f() {for mut y in true /= self || true << 7 {} (a) ; pub use super::x::{};}
+ fn f() {for mut y in (true /= (self || (true << 7))) {} (a); pub use super::x::{};}
+fn f() {struct number<Foo, T: number + Bar + crate::T::str>; self <<= self;}
+ fn f() {struct number<Foo, T: number + Bar + crate::T::str>; (self <<= self);}
+fn f() {let y: <[y::str] as Bar>::Foo::Bar; return a? | 'b: {self; self; b; a};}
+ fn f() {let y: <[y::str] as Bar>::Foo::Bar; (return (a? | 'b: {self; self; b; a}));}
+fn f() {(self && 1)..*"s" | 1; let mut e = b != a[2.5 /= self] & (self |= b);}
+ fn f() {(((self && 1))..((*"s") | 1)); let mut e = (b != (a[(2.5 /= self)] & ((self |= b))));}
+fn m() {fn f ( ) { match ( { d } use ..= ( y ) ) { } = b ; b ? + d ^ true ? [ ; }}
+ 
+fn f() {c + ..=y ^ x; loop {1 == 2.5..(a); loop {a} - for _ in self {e}} - 1;}
+ fn f() {(c + (..=(y ^ x))); loop {((1 == 2.5)..(a)); loop {a} (-for _ in self {e})} (-1);}
+fn f() {Self::y >> 2.5 >>= self & 'b: {}[x <= self]; ( - crate::a::<> {x: d, e});}
+ fn f() {((Self::y >> 2.5) >>= (self & 'b: {}[(x <= self)])); ((-crate::a::<> {x: d, e}));}
+const c: (dyn U) = while 'b: {loop {a} && b; b;} && 7 >> move || y { self..x};
+ const c: (dyn U) = while ('b: {loop {a} (&(&b)); b;} && (7 >> (move || y))) {(self..x)};
+fn m() {impl Self :: U for Self :: Foo < > { fn x ( mut self ) ! -> ( U ) { c ; } }}
+ 
+fn m() {fn f ( ) { let mut b @ - 2.5 = d - [ ( a ) if , & true , ( x ) ] ; }}
+ 
+fn f() {{;} [self.y(y, self) &= true <<= self; c {e: self, x, x, ..true}.1.2];}
+ fn f() {{;} [(self.y(y, self) &= (true <<= self)); c {e: self, x, x, ..true}.1.2];}
+fn m() {pub fn x < > ( ) { ( ) ; for true 7 { a } ; false fn self , c , self ) }}
+ 
+fn f() {[2.5; a][move || -> Bar {e}] | return 1.e::<&Foo<T>, str>(&self);}
+ fn f() {([2.5; a][(move || -> Bar {e})] | (return 1.e::<&Foo<T>, str>((&self))));}
+fn m() {fn f ( ) { || -> T { c } | while use c && | && let | false = self { e } ; }}
+ 
+fn m() {fn f ( ) { for e ( ) in move || e { e ; } && b ; false == - >> ; }}
+ 
+fn f() {while let | (x | 7) = d = a && () && y | self {} == return << return self;}
+ 
+fn f() {let true: fn() = return ..; fn b(d: !, y: Foo) {self.y(); self.1.2}}
+ fn f() {let true: fn() = (return (..)); fn b(d: !, y: Foo) {self.y(); self.1.2}}
+fn f() {impl (U, T) {fn b(number::c: str, c: T, ) {b; 7} const y: (()) = e == b;}}
+ fn f() {impl (U, T) {fn b(number::c: str, c: T) {b; 7} const y: (()) = (e == b);}}
+fn m() {fn f ( ) { ; 2.5 != self [ y ] >> >> for < in break 'a { y ; self ; } ; }}
+ 
+fn f() {let _: ! = y.c(d, true, self).d::<str, (Foo), Bar>(d - b) |= break?;}
+ fn f() {let _: ! = (y.c(d, true, self).d::<str, (Foo), Bar>((d - b)) |= (break)?);}
+fn m() {fn f ( ) { false ^= self . 1 ; & mut while && let | y = 7 { x } ; }}
+ 
+fn f() {break 'a b %= d? *= self?[<T as number>::a::<number, U, Foo = T>];}
+ fn f() {(break 'a (b %= (d? *= self?[<T as number>::a::<number, U, Foo = T>])));}
+fn m() {fn f ( ) { 'a while loop { c } ( self , ( d , loop e , self , ) ) ; }}
+ 
+fn m() {fn || ( ) { let c = 2.5 << self + true [ self ] ; [ a & 7 , self ] ; }}
+ 
+fn m() {fn f ( ) { "s" ? .. ? ; self [ } 7 ] [ | move | y : number | b ] ; }}
+ 
+fn m() {fn f ( ) { let e ( ) = if true { b } * - "s" % 2.5 < ( false ) ; }}
+ fn m() {fn f() {let e() = (((if true {b} * (-"s")) % 2.5) < (false));}}
+fn f() {e == false >= true >= c + (d, true); let Self::b::e: U = { ..=true};}
+ 
+fn f() {self.b(b, d) > !d; let (d {c, mut c} | _): T = (x, e) | y |= (b);}
+ fn f() {(self.b(b, d) > (!d)); let ((d {c, mut c} | _)): T = (((x, e) | y) |= (b));}
+fn m() {fn f ( ) { - & self ( & mut break , ) & ( self ) / self >= "s" ; }}
+ fn m() {fn f() {(((-(&self((&mut (break))))) & ((self) / self)) >= "s");}}
+fn m() {fn f ( ) { 1 -= b ( ( 1.1 ) ; let _ = ( ( self :: ) else { break self } ; }}
+ 
+fn m() {fn f ( ) { loop { fn { } = <= b ( self , b ) == self ^ 2.5 ; ; }}
+ 
+fn f() {|| self | c >> true ^ self.b(e, while 7 && self {}, ); e(2.5, e, ).1;}
+ fn f() {(|| (self | ((c >> true) ^ self.b(e, while (7 && self) {})))); e(2.5, e).1;}
+fn m() {use fn f ( ) { ; const e : ( [ U ] ) = "s" >> true ..= { b } ; }}
+ 
+fn f() {c {a, y: for _ in b {}, ..|| a} > (break 'a self); let (| 2.5): Bar;}
+ fn f() {(c {a, y: for _ in b {}, ..(|| a)} > ((break 'a self))); let (2.5): Bar;}
+fn m() {fn f ( ) { while 'a let .. = e { x } ? <<= { let y = d else { } ; y ; } ; }}
+ 
+fn m() {fn ( ) { for ( | c if ) in self { y ; y } ; x << 2.5 &= self .. self ; }}
+ 
+fn m() {fn f ( ) { ( self ) ..= for _ in self { } &= [ 'a : loop { c } ] ; pub }}
+ 
+fn m() {fn f ( ) { match ( continue ) { | y | .. 5 => e &= e != continue 'a , } }}
+ fn m() {fn f() {match ((continue)) {(y | (..5)) => (e &= (e != (continue 'a)))}}}
+const a: ((!, (e::number), U)) = (x[c]) & while let | 1 = e && self {x} <<= 2.5..=a;
+ const a: ((!, (e::number), U)) = (((x[c]) & while ((let 1 = e) && self) {x}) <<= (2.5..=a));
+fn m() {const for : ( ( & mut [ T ] , dyn Foo ) ) = ( b ) = super :: super > y ;}
+ 
+fn f() {let (() | [mut b @ 7, 1, (_)]) =  - (self)[{"s"; "s"}]; (a)() /= x;}
+ fn f() {let ((() | [mut b @ 7, 1, (_)])) = (-(self)[{"s"; "s"}]); ((a)() /= x);}
+fn m() {enum U where T : < & [ T ] ] as str . :: number :: < number , > { }}
+ 
+fn m() {fn f ( ) { self | x ; T ( true , _ , ) in for x in "s" { c impl { } }}
+ 
+fn f() {super::d::a::<T, &mut (T, U)>[(c[self])]; [1].1.2 * return self;}
+ fn f() {super::d::a::<T, &mut (T, U)>[(c[self])]; ([1].1.2 * (return self));}
+fn d(b: (_)) {2.5 * (e); "s" <= true; e < 1 >> self::y::a; e? < for _ in x {}}
+ fn d(b: (_)) {(2.5 * (e)); ("s" <= true); (e < (1 >> self::y::a)); (e? < for _ in x {})}
+fn f() {2.5 -= 2.5 == () / for super::b {a: false, x: y, y: true, ..} in (d) { 1};}
+ fn f() {(2.5 -= (2.5 == (() / for super::b {a: false, x: y, y: true, ..} in (d) {1})));}
+fn m() {const : ( _ ) = match & self { } == break 'a e { b : , e : y , y : y } ;}
+ 
+fn f() {for Self::y in break 'a {; (self >> self); (x) ^= self += e} ? ;}
+ fn f() {for Self::y in (break 'a) {; ((self >> self)); ((x) ^= (self += e))}?;}
+fn m() {. fn f ( ) { * 2.5 ; if e || false { x ; ; self ; true } ( a ) ; }}
+ 
+fn f() {c {b: self, b, ..self}(2.5 | self, y, move || -> U {e}); () -= (e);}
+ fn f() {c {b: self, b, ..self}((2.5 | self), y, (move || -> U {e})); (() -= (e));}
+fn f() {; let -2.5: _ = a? > x? - (self, x).y(7?, c(c), for 1 in c {b});}
+ fn f() {; let (-2.5): _ = (a? > (x? - (self, x).y(7?, c(c), for 1 in c {b})));}
+fn f() {let [] = 'b: {a} += self << true + [(y), if let | | 1 | _ = x {}];}
+ 
+fn m() {fn f ( ) { for b in & c % self || ^= 1 <= % 2.5 { let e ; ; } - 1 ; }}
+ 
+fn m() {fn f ( ) { x ? - break >= "s" * 7 / ( ) ) ; use { self *= ( 2.5 ) ; } ? ; }}
+ 
+fn f() {const b: (&dyn Foo) = x / y |= loop {e} ^ 2.5 && false % {}; let c;}
+ fn f() {const b: (&dyn Foo) = ((x / y) |= ((loop {e} ^ 2.5) && (false % {}))); let c;}
+fn f() {let e @ _ = [true; false].y; const e: (&&Foo<T>) = b <= 7 >= match true {};}
+ 
+fn m() {fn f ( ) { ( || { a } , false ? , for b in a { } ) .. ( 'a "s" . 1.2 ) ; }}
+ 
+fn m() {fn f ( ) { [ break > match false { | _ => a , } ; || -> U == "s" } ] ; }}
+ 
+fn f() {let -1..=2 = 1 >= for 7 in "s" {c} -= [self, self, self] * (self);}
+ fn f() {let ((-1)..=2) = ((1 >= for 7 in "s" {c}) -= ([self, self, self] * (self)));}
+fn f() {let (| b) = (true) % (self) << &d else { x {y: while "s" {x}, e, c}};}
+ fn f() {let (b) = (((true) % (self)) << (&d)) else {x {y: while "s" {x}, e, c}};}
+fn m() {fn f ( ) { for 2 in && false ? | ( self . 1 , 2.5 / self ) ] } ( a ) ; }}
+ 
+const b: (!) = 'b: {} + false || 2.5('b: {c;}, self.d(self, y) / (false), x << c.1);
+ const b: (!) = (('b: {} + false) || 2.5('b: {c;}, (self.d(self, y) / (false)), (x << c.1)));
+fn m() {fn f ( ) { let - 2.5 : ( Foo ) else { ! self [ match c { } ] ; } -> ; ; }}
+ 
+fn f() {match y..=b {| y | y if let | (_) = x != false => return, 2.5 => *y, };}
+ fn f() {match (y..=b) {(y | y) if (let (_) = (x != false)) => (return), 2.5 => (*y)};}
+fn m() {fn f ( ) { - ( true ) => ; false % y > while let | _ . c { } ; }}
+ 
+fn m() {fn f ( ) { 1.1 . 2 != Self :: x ; return self != true % >> | ( } c ) ) ; }}
+ 
+fn f() {d <= 7 << &&a &= y {a, y: while let | x = self && b {e}, ..self}; ;}
+ fn f() {((d <= (7 << (&(&a)))) &= y {a, y: while ((let x = self) && b) {e}, ..self}); ;}
+fn f() {match b[d] * {} {| (true, x | mut x) if break 'a => {y; e ^ 7}, };}
+ fn f() {match (b[d] * {}) {(true, (x | mut x)) if (break 'a) => {y; (e ^ 7)}};}
+fn f() {; &match b {"s" => self, | _ => 7, | b => {y} } == [e, self, self];}
+ fn f() {; ((&match b {"s" => self, _ => 7, b => {y}}) == [e, self, self]);}
+fn m() {fn f ( ) { - 'a use loop { . c = 7 ; match c { "s" => { } } ( a ) ; x } ; }}
+ 
+fn f() {move || if let true = a && 2.5 && x {c} > || -> T {}; (d)? ^= (c {});}
+ fn f() {(move || (if (((let true = a) && 2.5) && x) {c} > (|| -> T {}))); ((d)? ^= (c {}));}
+fn f() {let 1: _ = self::a << continue(loop {}, 1 & 7, self(y, self, )); -'b: {};}
+ fn f() {let 1: _ = (self::a << (continue)(loop {}, (1 & 7), self(y, self))); (-'b: {});}
+fn f() {let mut d: fn(c: Bar) -> fn() = (false..=false) else {a = self;};}
+ fn f() {let mut d: fn(c: Bar) -> fn() = ((false..=false)) else {(a = self);};}
+fn m() {fn f ( ) { false << 7 [ self < d ] <= 'b : return x } [ self + 1 ] ; }}
+ 
+fn f() {self? += while self && c {} <<= (x, y, ); ..1.."s" -= self | self;}
+ 
+fn m() {fn f ( ) { { let false : | ! else { for _ in e { } = b ; c } ; } && b ; }}
+ 
+fn f() {if y && "s" && let | true = 2.5 {y} else {} & 1[b] < "s"[x] >= y != e;}
+ 
+fn f() {*b(2.5) % "s" / c; const b: (U) = (self) == match self {_ => x, _ => {} }?;}
+ fn f() {(((*b(2.5)) % "s") / c); const b: (U) = ((self) == match self {_ => x, _ => {}}?);}
+fn m() {fn [ ( ) { "s" + && <= & mut y ; let mut d : [ T ] = ( e , a ) || b | x ; }}
+ 
+fn m() {fn f ( ) { let ( | [ ] ) use : for dyn < dyn T as str > :: number ; ; }}
+ 
+fn m() {fn f ( ) { if && && mut let | 7 = x && let _ = 7 { } ; { ; e } = b ; }}
+ 
+fn f() {; for ((e | false), b, (_ | b)) in 'a: loop { self} {true &= "s";} .a()}
+ fn f() {; for (((e | false)), b, ((_ | b))) in 'a: loop {self} {(true &= "s");}.a()}
+fn m() {fn f ( ) { { ( self ) != ( self ) ; ; self >>= 1 >> d } ( ( c | 1 ) ) ; }}
+ fn m() {fn f() {{((self) != (self)); ; (self >>= (1 >> d))} (((c | 1)));}}
+fn f() {match (break y) {| b => |_, _: U, true| -> number {} != d + a, } ? ;}
+ fn f() {match ((break y)) {b => ((|_, _: U, true| -> number {}) != (d + a))}?;}
+fn f() {if ((c)) && 1[7] / if let _ | 1 = c && self {} {}; ("s" + self).e;}
+ fn f() {if (((c)) && (1[7] / if ((let (_ | 1) = c) && self) {})) {}; (("s" + self)).e;}
+fn m() {fn f ( ) { if 7 { } . while c ( a . 2 , b / / self , move || a ) ; }}
+ 
+fn f() {let _: () = [c; x] %= e == "s"; super::c.x::<&&Foo, dyn U, Bar>(..=self, );}
+ fn f() {let _: () = ([c; x] %= (e == "s")); super::c.x::<&&Foo, dyn U, Bar>((..=self));}
+fn f() {move |2.5| a.1.2 >>= continue 'a; *self && c & for -2.5 in y {x, e} { d};}
+ 
+const x: (&[T]) = (((x)), self || y << for _ in self {e}, return <= !false);
+ const x: (&[T]) = (((x)), (self || (y << for _ in self {e})), ((return) <= (!false)));
+fn f() {let _ = x / self -= for c in 2.5 {x} >> for e in self < false {1; a; b;};}
+ fn f() {let _ = ((x / self) -= (for c in 2.5 {x} >> for e in (self < false) {1; a; b;}));}
+fn f() {[(self)].b::<&dyn Foo, >((), match {} {| 7 => {{} y}, }, "s" >>= true?); ;}
+ fn f() {[(self)].b::<&dyn Foo>((), match {} {7 => {{} y}}, ("s" >>= true?)); ;}
+fn f() {self < e; self + d.x(continue, e >= b, move || b) > [y][continue];}
+ fn f() {(self < e); ((self + d.x((continue), (e >= b), (move || b))) > [y][(continue)]);}
+fn m() {fn f ( ) { self + 1 < false . y . match ; ( | mut e | e ( 7 , b 2 7 ) ) ; }}
+ 
+fn m() {# [ derive ( Clone , Copy ) ] struct str ( # [ a ] super :: Foo < > | ) ;}
+ 
+fn m() {fn f ( ) { ( continue 'a , != d , ) ; true . 1 >> 7 < self . c c ; }}
+ 
+fn f() {self.1.2? & ["s", b, "s"] / (self); ..=for (| a) in a? {let 7: Foo = y; c};}
+ fn f() {(self.1.2? & (["s", b, "s"] / (self))); (..=for (a) in a? {let 7: Foo = y; c});}
+fn m() {impl == Self :: .. str for fn ( & mut Foo < T > , _ : Bar , ) { }}
+ 
+fn m() {fn return f ( ) { ( 1 , c , e ) <<= .. /= x { e : b 1 >= self } ; }}
+ 
+fn m() {fn f ( ) { while 2.5 { b } . d ( ) ; ( ( 2.5 ) ^ ! ( self ) ) ; }}
+ fn m() {fn f() {while 2.5 {b}.d(); (((2.5) ^ (!(self))));}}
+fn m() {fn f ( ) { self * self < 1 & true [ while == | x = 2 self { } ? ] ; ; }}
+ 
+fn m() {fn f ( ) { move move | ( | a ) : ! | d &= false - a ; loop { } ( a ) ; }}
+ 
+fn m() {fn f ( ) { ( 2.5 struct e ) ( ) ; self [ && 7 >> false >>= c >> ( d ) ; }}
+ 
+fn m() {type number < T > = ( _ , super 1 :: str , ) where _ : super c T ;}
+ 
+fn f() {match (loop {}, b ^ self) {1.. if {x;} && ..=false => break[x & self], };}
+ fn f() {match (loop {}, (b ^ self)) {(1..) if ({x;} && (..=false)) => (break [(x & self)])};}
+fn f() {break !7 <= [] & "s"..=false; let (((false | _, 7 | 1, ) | a)): Foo;}
+ fn f() {(break (((!7) <= ([] & "s"))..=false)); let (((((false | _), (7 | 1)) | a))): Foo;}
+fn m() {fn f ( ) { 7 /= 2.5 ; let y { b : e , .. } : ! || loop { d } ; }}
+ 
+fn m() {=> fn f ( use ) { let a :: b ..= Foo :: c : & Foo < T > = crate :: y ; }}
+ 
+fn m() {fn f ( ) { let mut e @ < T > :: x { y , c : 7 , .. .. } = - return ; == }}
+ 
+fn m() {fn f ( ) { 'b : break { a } ; if ..= 2.5 { y ; self ; b } ( a ) ; }}
+ 
+fn f() {loop {let b @ b: T; "s" << self; 1 <<= b} 'b: {x} - 'a: loop {};}
+ fn f() {loop {let b @ b: T; ("s" << self); (1 <<= b)} 'b: {x} (-'a: loop {});}
+fn f() {(&mut ..=self, ((e, self))); let ..=5 = super::x::c::<str = !> <<= break;}
+ fn f() {((&mut (..=self)), ((e, self))); let (..=5) = (super::x::c::<str = !> <<= (break));}
+impl super::super::str for Foo {const y: ([fn() -> Bar]) = -self -= "s"?;}
+ impl super::super::str for Foo {const y: ([fn() -> Bar]) = ((-self) -= "s"?);}
+fn m() {fn f ( ) { true + self ; loop use self && b :: { d , self , x as _ } ; }}
+ 
+fn m() {fn f ( ) return { for - 1 ..= 2 in - move += || y { self |= d ; } ? ; }}
+ 
+fn m() {impl < T : Foo + str + str , str > dyn super :: super pub :: Foo { }}
+ 
+fn f() {[y.1.2?; b | self > d?]; match &mut {}..while a && let "s" = d && b {a} {}}
+ fn f() {[y.1.2?; ((b | self) > d?)]; match ((&mut {})..while ((a && (let "s" = d)) && b) {a}) {}}
+fn f() {(break 'a 1 | self); impl Self::T<U = ((T))> for dyn crate::Foo {}}
+ fn f() {((break 'a (1 | self))); impl Self::T<U = ((T))> for dyn crate::Foo {}}
+fn m() {fn f ( ) { loop { >> ? ^ if continue { } else if b . 1 && { d } { 1 } ; }}
+ 
+fn m() {fn f ( ) { < str as > :: impl :: a :: < T = Bar > |= c && self ; }}
+ 
+fn f() {b::x::d::<Bar: T + str, str, number> & a.2 * break 'a false..=b >>= 2.5;}
+ fn f() {((b::x::d::<Bar: T + str, str, number> & (a.2 * (break 'a (false..=b)))) >>= 2.5);}
+fn m() {fn f ( ) { a [ e ] << "s" *= *= c ..= [ self != e ; "s" % c ] ] ; }}
+ 
+fn m() {fn f ( ) { 'b : { use y as ? _ ; self ; let "s" = true ; ^= { } ; }}
+ 
+fn m() {fn f ( ) { let - 2.5 : && .. T , U ) ; x ? ..= & mut a |= a || ..= y ; }}
+ 
+fn f() {let mut e; self.e(d, 7, 2.5) >> [y; c] %= "s" % x | for _ in self {};}
+ fn f() {let mut e; ((self.e(d, 7, 2.5) >> [y; c]) %= (("s" % x) | for _ in self {}));}
+fn f() {while let (| d) = for _ in self {} && let d = 1.1.2 { x}; let x = [];}
+ fn f() {while ((let (d) = for _ in self {}) && (let d = 1.1.2)) {x}; let x = [];}
+fn f() {match d / d {a if (e) && match self {| y if 2.5 => {} } => (y), } .a() 2.5;}
+ 
+fn m() {fn f ( ) { :: "s" /= self | c + self ; for c in self { } } && ( "s" ) ; }}
+ 
+fn f() {y >> b; let mut e @ ..5 = *(self).b::<>(break, 7? >>= [self; e]);}
+ fn f() {(y >> b); let mut e @ (..5) = (*(self).b((break), (7? >>= [self; e])));}
+fn f() {&mut c.a(e) | x.2 -= 7 && d; loop {false ^ false; let mut b: Bar;};}
+ fn f() {(((&mut c.a(e)) | x.2) -= (7 && d)); loop {(false ^ false); let mut b: Bar;};}
+fn m() {fn f ( ) { let 1 : Bar = c ( true , y 'a true ) ; ; true > 1 ; }}
+ 
+fn f() {pub use super::y::{a::x::*, }; ("s") <<= {} <= || -> (Bar) {"s";};}
+ fn f() {pub use super::y::{a::x::*}; (("s") <<= ({} <= (|| -> (Bar) {"s";})));}
+fn m() {fn f ( + ) { let e @ ( | y ) : struct super :: Foo :: str = .. && 2.5 ; }}
+ 
+fn m() {fn if f ( ) { true ^ y . .. c { e , y : false != true , .. y = self } ; }}
+ 
+fn m() {fn f ( ) { let mut c : Bar ; if "s" || c && .. && c > a { y } - - 1 ; }}
+ fn m() {fn f() {let mut c: Bar; if ("s" || (c && (..((&(&c)) > a)))) {y} (-(-1));}}
+fn m() {* fn f ( ) { { } ; match < > :: y :: y { x : "s" & break } { } = b ; }}
+ 
+fn m() {fn f ( ) { ; "s" | self > break break .. ( Bar :: a { a , .. self } ) ; }}
+ fn m() {fn f() {; (("s" | self) > (break (break (..(Bar::a {a, ..self})))));}}
+fn f() {break 'a c()..; let ..5 = ..=false?.x::<>({ self}, "s" != e.1.2);}
+ fn f() {(break 'a (c()..)); let (..5) = (..=false?.x({self}, ("s" != e.1.2)));}
+fn m() {fn f ( ) { ( break ) && self :: x :: < Bar > % match false { } ; }}
+ fn m() {fn f() {(((break)) && (self::x::<Bar> % match false {}));}}
+fn m() {fn f ( ) { - for 7 in self { y } ; 7 impl c ] || break false ) ; }}
+ 
+fn f() {x..1 & {y} - break self; let b {y, mut a}: Bar = !2.5(d / 7, x.., d).x(e);}
+ fn f() {(x..(1 & ({y} - (break self)))); let b {y, mut a}: Bar = (!2.5((d / 7), (x..), d).x(e));}
+fn m() {fn f ( ) { == <= ( "s" ) ; ( match d { } , for use _ in b { e } ) ; }}
+ 
+fn m() {fn f ( ) { if let | => = struct "s" ) { x ; let _ ; e ; } ( a ) ; }}
+ 
+fn m() {fn f ( ) 'a : loop { x } - .. e == super :: mut & move || self ; }}
+ 
+fn m() {fn f += ) { ..= ( x ) && ( 2.5 ) -= use << 2.5 ; ..= c % { x } ; }}
+ 
+fn f() {let b @ mut d = self & 1 - y? >= move || -> Foo {x} + (self, d);}
+ fn f() {let b @ mut d = ((self & (1 - y?)) >= ((move || -> Foo {x}) + (self, d)));}
+fn m() {fn f ( ) { a > 7 ; match d { true struct if let | d = => b , } ; }}
+ 
+fn m() {fn f ( ) { move | super :: = ] :: d : _ , y : && Foo < T > | 2.5 ; }}
+ 
+fn f() {; let c = (self) & false ^= self..=match c {| d if let | d = y => 1, };}
+ fn f() {; let c = (((self) & false) ^= (self..=match c {d if (let d = y) => 1}));}
+fn m() {fn f ( ) { type Foo < == Foo , Bar : Bar + str + > = Self :: U :: ; }}
+ 
+const x: (Self::T) = while let | _ = e && let | _ = y {}? / return d(y[c], 'b: {c});
+ const x: (Self::T) = (while ((let _ = e) && (let _ = y)) {}? / (return d(y[c], 'b: {c})));
+fn f() {(c {e: x, e: self, x} += move |d: Bar, e: Foo, a: U| self); ((a < true));}
+ fn f() {((c {e: x, e: self, x} += (move |d: Bar, e: Foo, a: U| self))); (((a < true)));}
+fn f() {for crate::a::x(.., ) in loop {b; self}[(self * 1)] {(x).e::<(T)>();} ? ;}
+ fn f() {for crate::a::x(..) in loop {b; self}[((self * 1))] {(x).e::<(T)>();}?;}
+fn m() {fn f ( ) { match self { } + e >= 1 ; match "s" / fn % ! self { } ( a ) ; }}
+ 
+fn f() {let b {d} = a {b: for x in 2.5 {d} !=  - self, e: || [self; e], e: [(x)]};}
+ fn f() {let b {d} = a {b: (for x in 2.5 {d} != (-self)), e: (|| [self; e]), e: [(x)]};}
+fn f() {; let -1..=2 = e.1(|| -> str {a}, 2.5 | self)? else { {c} < c.1.2};}
+ 
+fn m() {fn f ( ) { self . 1.1 ) ; 1 . x ( b + b , + [ c ] ) << false |= y . 2 ; }}
+ 
+fn m() {fn f ( ) self :: x [ 'b { x } ] ; d { b , a , d : 7 *= 2.5 } ; }}
+ 
+fn f() {let Foo::b..: number = (return) else { <Bar as number>::y::c == x()};}
+ fn f() {let (Foo::b..): number = ((return)) else {(<Bar as number>::y::c == x())};}
+fn m() {fn f ( ) { match while e && let .. = 2.5 { e } { } ; 1 & &= 7 y ; }}
+ 
+fn f() {(self) != e * d %= 2.5 - b({}, 7 > 1); || 1[true] <= b.. <= (b);}
+ fn f() {(((self) != (e * d)) %= (2.5 - b({}, (7 > 1)))); ((|| ((1[true] <= b)..)) <= (b));}
+fn m() {fn f ( ) { ( ( y ) ) ; & mut c ? >= { 7 ; let _ : = = self ; self } & ; }}
+ 
+fn m() {fn f ( ) { if .. 1 >> loop { } { a .. .. a ; let 2.5 ; } - 1 ; }}
+ fn m() {fn f() {if (..(1 >> loop {})) {(a..(..a)); let 2.5;} (-1);}}
+fn m() {fn f ( ) { { ( a ) } ; & mut - e ..= ..= ..= ( false / 2.5 ) ; }}
+ fn m() {fn f() {{(a)}; ((&mut (-e))..=(..=(..=((false / 2.5)))));}}
+fn m() {fn f ( ) { let ( e ) : & Foo = y > 'b : { } ^= self . e ( ] false ) ; }}
+ 
+fn m() {fn f ( ) { while * 7 && ..= .. = self - c && & mut x { self ; x } ; }}
+ fn m() {fn f() {while (((*7) && (..=(..))) = ((self - c) && (&mut x))) {self; x};}}
+fn f() {'b: {}; let e @ x: number = self &= 2.5 else {d; self; self; a};}
+ fn f() {'b: {}; let e @ x: number = (self &= 2.5) else {d; self; self; a};}
+fn m() {fn f ( ) { 1 let 2.5 : ( Bar ) = & mut mut self << 7 + break 'a 7 / "s" ; }}
+ 
+fn f() {false >> 7 ^= c % y; if let | 1 = true {b} else {} + loop {b} >= *&self;}
+ 
+impl [dyn number] where dyn number: Foo + str,  {const e: (&(T, U)) = e {b: self};}
+ impl [dyn number] where dyn number: Foo + str {const e: (&(T, U)) = e {b: self};}
+fn f() {let (| _) = match &mut true >>= (self, 1) {}; for y() in (..=c, ) {};}
+ fn f() {let (_) = match ((&mut true) >>= (self, 1)) {}; for y() in ((..=c),) {};}
+fn f() {(1.1, "s", {}, ); [[self; self]; (self)] != c % self ^ true && self;}
+ fn f() {(1.1, "s", {}); (([[self; self]; (self)] != ((c % self) ^ true)) && self);}
+fn m() {fn f ( ) { ( c :: y :: a :: < > { b , d , b .. } ) >> * 7.1 . 2 2 ; }}
+ 
+fn m() {fn f ( ( in ) { 7 ? *= a >> false ..= x .. ; if & mut y > e { } . a ( ) }}
+ 
+fn f() {if break && super::b::y && let | 2.5 = &&continue 'a {} .a() ((d));}
+ 
+fn m() {fn f ( ) { let a = || 'a : loop { } ; move | _ : U | use && Foo { a ; } ; }}
+ 
+fn f() {b? % if let | _ = x {} else {e} & [self, x, ]; return () - break 'a self;}
+ fn f() {((b? % if (let _ = x) {} else {e}) & [self, x]); (return (() - (break 'a self)));}
+fn m() {fn f ( ) { while true ! [ x , == ] && e { x ; self ; fn e ( ) { b } a } ; }}
+ 
+fn m() {fn f ( ) { [ break 'a ; false .. 2 ] ; super :: super :: b || { c } }}
+ fn m() {fn f() {[(break 'a); (false..2)]; (super::super::b || {c})}}
+fn m() {fn f ( ) let ( y ) : number = { b } * if self { } else >> { } ; }}
+ 
+fn f() {!e & y + d >>= false; ([7 += self, y], [1 += d, y *= self, e(a, b, 2.5)]);}
+ fn f() {(((!e) & (y + d)) >>= false); ([(7 += self), y], [(1 += d), (y *= self), e(a, b, 2.5)]);}
+fn f() {while let | .. = (d..) && for _ in c {} ||  - e {; self <= 2.5};}
+ 
+fn f() {(self) << "s".a::<U, str, number>(false, a).1; c && y[b] ==  - &c;}
+ fn f() {((self) << "s".a::<U, str, number>(false, a).1); (c && (y[b] == (-(&c))));}
+fn f() {for mut c in  - y *= false <= 7 {} for b {mut x, mut x} in .. {} - 1;}
+ fn f() {for mut c in ((-y) *= (false <= 7)) {} for b {mut x, mut x} in (..) {} (-1);}
+fn f() {match [].e((a)) {mut b | x(x, a @ _) if let [] = !.. => {b {e: y, a};}, };}
+ fn f() {match [].e((a)) {(mut b | x(x, a @ _)) if (let [] = (!(..))) => {b {e: y, a};}};}
+fn m() {const y : ( _ ) = x . 1 / break => 'a "s" ( d ? ( while self { y } ) , ) ;}
+ 
+fn f() {; match move || c & y {2.5 if (1).1.2 => a & x ^ self = self, };}
+ fn f() {; match (move || (c & y)) {2.5 if (1).1.2 => (((a & x) ^ self) = self)};}
+fn m() {fn f ( ) { if ! ..= a . . a :: < > ( x [ e ] * 7 ) { d <<= e .. } if ? ; }}
+ 
+trait U<U, str: c::Foo<!, &&Foo<T>> + T>: Foo + str where [T]: Bar + Bar, (): U,  {}
+ trait U<U, str: c::Foo<!, &&Foo<T>> + T>: Foo + str where [T]: Bar + Bar, (): U {}
+fn m() {fn += ( ) { if self { e } else if false && self { } != 1 %= 2.5 ; }}
+ 
+fn m() {fn f ( ) { let ( | mut c ) : ! else else { return false / y /= 1 ; } ; }}
+ 
+fn f() {[&false] && break.e(self |= true, for d in d {}, y);}
+ fn f() {([(&false)] && (break).e((self |= true), for d in d {}, y));}
+fn m() {fn f ( ) { break 'a [ 2 ] | self . 2 ? ; self . c ( ) >> d ; }}
+ fn m() {fn f() {(break 'a ([2] | self.2?)); (self.c() >> d);}}
+fn f() {!for 7 in b {} <= 'b: {c}; <Foo as U>::c::c::<str = _, U>;}
+ fn f() {((!for 7 in b {}) <= 'b: {c}); <Foo as U>::c::c::<str = _, U>;}
+fn m() {fn f ( ) { d += [ y ( ) ] ; self /= false |= c .. ; }}
+ fn m() {fn f() {(d += [y()]); (self /= (false |= (c..)));}}
+fn m() {fn < > ( ) -> dyn number { self ; d ; let >> = self ; self }}
+ 
+fn f() {c {x, c: d, c: (self)..=self[self], ..return + 'a: loop {a}};}
+ fn f() {c {x, c: d, c: ((self)..=self[self]), ..((return) + 'a: loop {a})};}
+fn f() {let 1.. = &mut &&"s" >= 'b: {b}; c {c: b != (self)};}
+ fn f() {let (1..) = ((&mut (&(&"s"))) >= 'b: {b}); c {c: (b != (self))};}
+fn f() {false || "s"([]) & {}; const b: (Bar) = (false[1] &= break 7);}
+ fn f() {(false || ("s"([]) & {})); const b: (Bar) = ((false[1] &= (break 7)));}
+fn m() {fn break ( ) { true 1 2.5 |= & mut e .. ( ( c ) ) ; }}
+ 
+fn f() {let e = y /= 7..crate::e::b || false(self, y); (((x)));}
+ fn f() {let e = (y /= (7..(crate::e::b || false(self, y)))); (((x)));}
+fn f() {let x; (b & true / 'b: {d}, for 7 in b {d} != [e; b]);}
+ fn f() {let x; ((b & (true / 'b: {d})), (for 7 in b {d} != [e; b]));}
+fn m() {const d : ( _ ) = 2.5 [ a ] ] <<= for ) _ in self { a } ( ) ;}
+ 
+fn m() {fn f ( ) { match || -> 'a { } { } ? ; break "s" < ! true ; }}
+ 
+fn f() {let 1..: &mut [T] = [7; d] && || self || self? -= &mut true;}
+ fn f() {let (1..): &mut [T] = ([7; d] && (|| ((self || self?) -= (&mut true))));}
+impl<Foo, str, > Self::U<number::Foo::number<[T], >> for ! {}
+ impl<Foo, str> Self::U<number::Foo::number<[T]>> for ! {}
+fn f() {continue['a: loop {x}]; continue 'a *= c > c && true >>= self;}
+ fn f() {(continue)['a: loop {x}]; ((continue 'a) *= (((c > c) && true) >>= self));}
+fn m() {fn f ( ) { ( ( b ) ) /= || == -> U { d ( 2.5 ^ 1 ) ; }}
+ 
+fn f() {&mut 2.5 >= b + 1; for c(1, [_]) in 1 != c.x() {b;};}
+ fn f() {((&mut 2.5) >= (b + 1)); for c(1, [_]) in (1 != c.x()) {b;};}
+fn f() {; a {x: continue 'a != "s", c: match {} {}, a: b + 2.5 <= a};}
+ fn f() {; a {x: ((continue 'a) != "s"), c: match {} {}, a: ((b + 2.5) <= a)};}
+fn m() {fn f ( ) { return == 'a : loop { { ] "s" ; 2.5 ; x ; self } ; }}
+ 
+fn f() {false %= true * 1 -= match x {_ | _ => {y} _ => "s", };}
+ fn f() {(false %= ((true * 1) -= match x {(_ | _) => {y}, _ => "s"}));}
+fn f() {let (-2.5 | d) = y?(c << 2.5 &= || a, loop {}.2, (y));}
+ fn f() {let (((-2.5) | d)) = y?(((c << 2.5) &= (|| a)), loop {}.2, (y));}
+fn m() {impl => :: super :: Bar for ! const e : ( ! ) = true ? ; }}
+ 
+fn m() {fn f ( ) { self %= d ( self <<= "s" , 1 ^ , e ( 2.5 ) ) ; + }}
+ 
+fn m() {fn f ( ) { ? ? >> && e ; | x : str | -> U { let ^ "s" .. d ; }}
+ 
+fn m() {fn f ( ) { for [ ] in e . pub 1.2 { d ; self } && b ; .}
+ 
+fn f() {fn x<>(b: (str)) {while true += false {}; &mut for _ in b {}}}
+ fn f() {fn x(b: (str)) {while (true += false) {}; (&mut for _ in b {})}}
+fn f() {break 1 ^= &mut 1 && 1(7, )?; (c..=self) + (c) >> self..b;}
+ fn f() {(break (1 ^= ((&mut 1) && 1(7)?))); (((((c..=self)) + (c)) >> self)..b);}
+fn f() {..=false != match d[e] {| d if (false) => match a {7 => c, } };}
+ fn f() {(..=(false != match d[e] {d if (false) => match a {7 => c}}));}
+fn f() {let mut c @ (e) = |_, y: [str]| &mut 7; &mut move || -> str {};}
+ fn f() {let mut c @ (e) = (|_, y: [str]| (&mut 7)); (&mut (move || -> str {}));}
+fn f() {; let mut y: T = [self ^= 1] / while "s" {} <= a.y(d);}
+ fn f() {; let mut y: T = (([(self ^= 1)] / while "s" {}) <= a.y(d));}
+fn f() {let (| b {y: c, x: mut y, ..}): ! = c > "s" == ..e..=a;}
+ 
+fn m() {fn f ( ) { "s" != match c { | 1 pub => { } } & continue ; }}
+ 
+fn m() {fn f ( ) { loop } { } ( a ) ; match .. |= 1 != 1 { } ; }}
+ 
+fn f() {self - false + match self {| _ | _ if let | _ = "s" => self, };}
+ fn f() {((self - false) + match self {(_ | _) if (let _ = "s") => self});}
+fn f() {[((x)); |d, | true != break 'a]; (x == 7) >> "s" / y <= ();}
+ fn f() {[((x)); (|d| (true != (break 'a)))]; ((((x == 7)) >> ("s" / y)) <= ());}
+fn f() {([e / c; 2.5 & 2.5], false | x, 1 ^ a <= if d && self {}, );}
+ fn f() {([(e / c); (2.5 & 2.5)], (false | x), ((1 ^ a) <= if (d && self) {}));}
+fn f() {c / "s" /= ("s") / ((2.5)); self >> self.1.2 * d(a) >= x?;}
+ fn f() {((c / "s") /= (("s") / ((2.5)))); ((self >> (self.1.2 * d(a))) >= x?);}
+fn m() {fn f ( ) { let x = mut y . 2 << || false & & true + c ; } }}
+ 
+fn f() {((y, self, e, ), a |= 1, self > true); false *= 7 *= 7;}
+ fn f() {((y, self, e), (a |= 1), (self > true)); (false *= (7 *= 7));}
+fn f() {let x @ d = b.2.1.2 else { "s" && self}; (2.5)[(e)];}
+ fn f() {let x @ d = b.2.1.2 else {("s" && self)}; (2.5)[(e)];}
+fn m() {fn f ( ) { let [ = match move || e { } ( ( continue ) mut ; }}
+ 
+fn f() {self && a + (a) += || (self, self); loop { x % true.y} .a()}
+ fn f() {((self && (a + (a))) += (|| (self, self))); loop {(x % true.y)}.a()}
+fn f() {[self; b] <<= (2.5 | self); crate::e {x: |e: U, | e} && return;}
+ fn f() {([self; b] <<= ((2.5 | self))); (crate::e {x: (|e: U| e)} && (return));}
+fn m() {fn f ( ) { const { : ( dyn dyn U ) = ( c . 1.2 && e ) ; }}
+ 
+fn f() {b > e..break / a {}; if "s" && self && e /= 1 {self;};}
+ fn f() {((b > e)..((break) / a {})); if ((("s" && self) && e) /= 1) {self;};}
+fn m() {fn f ( ) { let ( 1 ..= 5 ) = : 1 / 2.5 match [ return ] ; }}
+ 
+fn m() {fn f ( ) { 'b : { } ; ( true ) ^ true ..= true - ! - && x ; }}
+ fn m() {fn f() {'b: {}; (((true) ^ true)..=(true - (!(-(&(&x))))));}}
+fn f() {let d = d[false] *= (false); let x: [_] = a? * false;}
+ fn f() {let d = (d[false] *= (false)); let x: [_] = (a? * false);}
+fn m() {fn f ( ) { ( 'a : ..= loop { d } ) ..= self . 1 << 1.1 ; }}
+ 
+fn m() {fn f ( ) { loop { self ; || x } ! ? ; 2.5 %= break y ; }}
+ 
+fn m() {fn f ( ) { ; ( ) || [ struct self ; self ] impl ? ; }}
+ 
+fn f() {crate::c::b::<Bar, T, str>..="s" / y; (d) << 'a: loop {a};}
+ fn f() {(crate::c::b::<Bar, T, str>..=("s" / y)); ((d) << 'a: loop {a});}
+fn m() {fn f ( ) { { } - 1 ; self * * else / for a in x { } ; }}
+ 
+fn f() {false + "s" < while self && let | a = true {} && 2.5 |= a..;}
+ fn f() {((((false + "s") < while (self && (let a = true)) {}) && 2.5) |= (a..));}
+fn m() {fn f ( ) { let c : Bar = .. << continue [ { { } ] else } ; }}
+ 
+fn f() {break (y << self); d(a, b, true) ^ ..=2.5 + "s"..=d?;}
+ fn f() {(break ((y << self))); ((d(a, b, true) ^ (..=(2.5 + "s")))..=d?);}
+fn f() {for (mut e) in &mut *for _ in 2.5 {c} {..d || x.2;} .a()}
+ fn f() {for (mut e) in (&mut (*for _ in 2.5 {c})) {(..(d || x.2));}.a()}
+fn m() {fn f ( ) { ( b ) ; for e in self { } impl / { b } ; in }}
+ 
+fn f() {const y: (U) = <[Bar]>::y::c::<> == !e(1 *= c, 7 >> 7, x);}
+ fn f() {const y: (U) = (<[Bar]>::y::c::<> == (!e((1 *= c), (7 >> 7), x)));}
+fn x(_: T, 1: number, (a): dyn U) -> U {break true >> e; ; break 7.2;}
+ fn x(_: T, 1: number, (a): dyn U) -> U {(break (true >> e)); ; (break 7.2);}
+fn m() {fn && ( ) { loop { ( b ) ; : ? ; let ( y @ "s" ) : dyn Foo ; }}
+ 
+fn m() {fn f ( ) { 'a : loop { } != { } ; 2 [ ( self ) ; y ] ; > }}
+ 
+fn m() {fn f ( ) { ? false . 2.1 . 2 ; match x ? T break 'a ] { } ? ; }}
+ 
+fn f() {..=if 1.1 && 1 << x {self;}; for ((a)) in || d? {(d);};}
+ fn f() {(..=if (1.1 && (1 << x)) {self;}); for ((a)) in (|| d?) {(d);};}
+fn f() {(7.1 ^= while let a = 2.5 && let 2.5 = "s" && a {c});}
+ fn f() {((7.1 ^= while (((let a = 2.5) && (let 2.5 = "s")) && a) {c}));}
+fn m() {fn f ( ) fn let x : ; = ( b != c ) ; loop { c ; } ; }}
+ 
+fn f() {self != a..=move || d; const e: (Self::Foo) = y.2..super::c;}
+ fn f() {((self != a)..=(move || d)); const e: (Self::Foo) = (y.2..super::c);}
+fn m() {fn f ( ) { ; match [ "s" % b / 1 ( ) , ..= && , - e | d ] { } }}
+ 
+fn m() {fn f ( ) { let U :: x ( .. , ) = .. x ? <= || || *= c ; }}
+ 
+const e: (!) = crate::y {a: b, ..2.5}.1.2 % for (| c) in {} { a};
+ const e: (!) = (crate::y {a: b, ..2.5}.1.2 % for (c) in {} {a});
+fn m() {fn match f ( ) { use true *= 7.1 . 2 >= ( self ) ; }}
+ 
+fn m() {fn f ( ) { if for for + in a { } { } && b ; d != x ; }}
+ 
+fn m() {const d : ( T ) = x * self in ( c ) |= false false && e ;}
+ 
+fn m() {+ fn f ( ) { trait Bar < Bar > where str : Foo + return , { } }}
+ 
+fn m() {fn f = ) { 2.5 * += ..= < str > :: a ; }}
+ 
+fn f() {use a::x::*; &crate::d::y {x, x: x, c: x} >>= ..a;}
+ fn f() {use a::x::*; ((&crate::d::y {x, x: x, c: x}) >>= (..a));}
+fn m() {fn f ( ) { - false = y & ( b return <= 1 ) ; }}
+ 
+fn f() {return return; let b = a / y == continue 'a.1.2;}
+ fn f() {(return (return)); let b = ((a / y) == (continue 'a).1.2);}
+fn m() {fn f ( ) 2 'b : { a } &= mut <= true ; }}
+ 
+fn m() {impl dyn { const ! : ( ! ) = "s" * false ; }}
+ 
+fn m() {fn f ( ) { ( x ) "s" << c #[a] 1.2 ] ; }}
+ 
+fn f() {(true, "s") != 2.5[y] * move |-1, | || self;}
+ fn f() {((true, "s") != (2.5[y] * (move |(-1)| (|| self))));}
+fn f() {&mut self - <U as T>::y::<> | b..=b >> return;}
+ fn f() {((((&mut self) - <U as T>::y::<>) | b)..=(b >> (return)));}
+fn m() {fn f 'a ( ) use { ..= * x == ! 2.5 >> false ; }}
+ 
+fn m() {fn f ( ) { break 'b break { } . e ( ) ; }}
+ fn m() {fn f() {(break 'b (break {}.e()));}}
+fn f() {d {x, b: 'b: {}}; !match c {} / if y {} ^= (2.5);}
+ fn f() {d {x, b: 'b: {}}; (((!match c {}) / if y {}) ^= (2.5));}
+fn f() {(2.5, self) >= [y, c, self] |= match self != y {};}
+ fn f() {(((2.5, self) >= [y, c, self]) |= match (self != y) {});}
+fn m() {fn ( ) { ( ( self ) ) -= continue return 'a ? ; }}
+ 
+fn m() {const == : ( & mut if Foo ) = ! ( "s" ) .. ;}
+ 
+fn m() {fn f 'a ) { ; { "s" ; { } false use } ; }}
+ 
+fn m() {fn f ( ) pub 1 *= 1.1 . 2 % ( self ) << c * d ; }}
+ 
+fn m() {fn f ( ) { { c = self + ! "s" > a ? < += self ; }}
+ 
+fn m() {fn f ( else ) { pub 2 super :: y as e ; }}
+ 
+fn m() {fn f ( ) { break ..= :: |= impl true ; }}
+ 
+fn m() {fn ? f ( ) { 7.1 ; match 'b 'b : { x } { } ; }}
+ 
+fn f() {a ^ "s" *= match 1 {e => "s", | _ => y, };}
+ fn f() {((a ^ "s") *= match 1 {e => "s", _ => y});}
+fn f() {1 >= true && "s" >> self; false - *true;}
+ fn f() {((1 >= true) && ("s" >> self)); (false - (*true));}
+fn f() {d.1.2 >= "s"[self]; let y: _ = continue < return;}
+ fn f() {(d.1.2 >= "s"[self]); let y: _ = ((continue) < (return));}
+fn f() {(('b: {}, || y, 7 * d)); b | self || a || ..=("s");}
+ fn f() {(('b: {}, (|| y), (7 * d))); (((b | self) || a) || (..=("s")));}
+fn m() {pub else super :: super loop :: x :: * ;}
+ 
+fn m() {fn f ( ) { x . ! 1.2 . 2 . e :: < T > impl ) ; }}
+ 
+fn f() {"s".c(self, "s", "s") >> {}; a ^ d * &mut "s";}
+ fn f() {("s".c(self, "s", "s") >> {}); (a ^ (d * (&mut "s")));}
+fn m() {fn f ( ) { let pub :: b .. : ! = "s" %= %= d ; }}
+ 
+const b: (super::Foo::T) = "s" - b <= ..=break self;
+ const b: (super::Foo::T) = (("s" - b) <= (..=(break self)));
+fn f() {x &= e ^ 'a: loop {}; continue 'a % {e} >>= return;}
+ fn f() {(x &= (e ^ 'a: loop {})); (((continue 'a) % {e}) >>= (return));}
+fn f() {match .. {}; self::b::<> - c % x[continue * {}];}
+ fn f() {match (..) {}; (self::b::<> - (c % x[((continue) * {})]));}
+fn m() {fn f ( ) { ( ) ; || for b in 7.1 { self } ; ; }}
+ fn m() {fn f() {(); (|| for b in 7.1 {self}); ;}}
+fn f() {self.1.2 ^= e.2 / () == (self); (7 || c != e);}
+ fn f() {(self.1.2 ^= ((e.2 / ()) == (self))); ((7 || (c != e)));}
+fn f() {"s" |= 2.5[self(e)] ^= || self % self * x;}
+ fn f() {("s" |= (2.5[self(e)] ^= (|| ((self % self) * x))));}
+fn m() {fn f ( ) { ( 1 ) << 7 * 2.5 ; let impl || ) : ! ; }}
+ 
+fn m() {fn f ( ) { y *= false >= break 'a break }}
+ fn m() {fn f() {(y *= (false >= (break 'a (break))))}}
+fn m() {fn f ( ) { ..= .. 7.1 ; y ? ? < ( self ) ; }}
+ fn m() {fn f() {(..=(..7.1)); (y?? < (self));}}
+fn m() {fn ( ) { * - b ; ( 7 pub ) <= d != "s" ; }}
+ 
+fn f() {self(self, 2.5) == &&x; break || continue;}
+ fn f() {(self(self, 2.5) == (&(&x))); (break (|| (continue)));}
+fn f() {impl .. struct return > in >>}
+ 
+fn m() {const a : ( str ) = ! ! self . 1.1 ;}
+ fn m() {const a: (str) = (!(!self.1.1));}
+fn m() {fn f ( ) { let == ; 7 & | || & e ; }}
+ 
+fn f() {b break #[a] return mut > match}
+ 
+fn f() {&& >> mut return while ..= .}
+ 
+fn f() {struct break impl if while >>}
+ 
+fn f() {, loop #[a] mut break let ->}
+ 
+fn f() {mut #[a] match return 2 < =>}
+ 
+fn f() {struct mut < break loop else +}
+ 
+fn f() {return let for return - use 1}
+ 
+fn f() {. { impl . struct struct #[a]}
+ 
+fn f() {b break && return loop * impl}
+ 
+fn f() {7 & 1 /= 1.2; c & d && 'a: loop {d};}
+ fn f() {((7 & 1) /= 1.2); ((c & d) && 'a: loop {d});}
+fn f() {match impl | = break * while}
+ 
+fn f() {while break in break == 'a *}
+ 
+fn f() {< struct 1 while return 'a #[a]}
+ 
+fn f() {match pub else #[a] use use >>}
+ 
+fn f() {&& || use #[a] else break in}
+ 
+fn f() {'a == while * struct , struct}
+ 
+fn m() {fn f ( ) { 1.2 ^ { } ; ; self ( ) ; }}
+ fn m() {fn f() {(1.2 ^ {}); ; self();}}
+fn f() {struct + let match in let use}
+ 
+fn m() {fn f ( ) { < _ > 'a :: y .. for ; }}
+ 
+fn f() {match -> use pub else 'a let}
+ 
+fn f() {+= else use return struct +=}
+ 
+fn f() {struct ] else break pub if loop}
+ 
+fn f() {== >> < while self while match}
+ 
+fn f() {impl break ..= && ! struct >}
+ 
+fn f() {struct loop let mut struct & 'a}
+ 
+fn f() {let loop => loop mut ] return}
+ 
+fn m() {type U < > = dyn self -> :: str :: ? ;}
+ 
+fn f() {} struct -> return . > while}
+ 
+fn f() {1.1.2 ^= self != 7 << []; break 'a;}
+ fn f() {(1.1.2 ^= (self != (7 << []))); (break 'a);}
+fn f() {use break ! break fn struct =}
+ 
+fn f() {in -> self break while return}
+ 
+fn f() {; (true *= true) ^ 7 >>= d..=self - y;}
+ fn f() {; ((((true *= true)) ^ 7) >>= (d..=(self - y)));}
+fn f() { - .. - super::super::e::y::<>;}
+ fn f() {(-(..(-super::super::e::y::<>)));}
+fn f() {break 1 #[a] ) struct use &&}
+ 
+fn f() {match if return + ..= ! break}
+ 
+fn m() {const pub : ( _ ) = & ! 1 ) ;}
+ 
+fn f() {use > return -> else while *}
+ 
+fn f() {#[a] || return for #[a] :: pub}
+ 
+fn m() {fn else ( ) { x { x * .. continue } ; }}
+ 
+fn f() {break while mut 'a mut pub ||}
+ 
+fn f() {match #[a] else , match use fn}
+ 
+fn f() {! return 1 'a loop struct loop}
+ 
+fn f() {loop return match match 2 let}
+ 
+fn f() {struct => struct & - :: #[a]}
+ 
+fn f() {( :: use match for struct while}
+ 
+fn f() {fn break break mut += return if}
+ 
+fn f() {a >>= self &= 1 || self <<= "s" = [];}
+ fn f() {(a >>= (self &= ((1 || self) <<= ("s" = []))));}
+fn f() {return use :: while .. = #[a]}
+ 
+fn f() {impl else struct - else => *}
+ 
+fn f() {while ? impl while ? struct pub}
+ 
+fn f() {pub impl impl struct | match}
+ 
+fn f() {return pub in struct for let mut}
+ 
+fn f() {mut , for impl fn let return}
+ 
+fn m() {fn f ( ) { ( ) . 2 + d || ] . * 2 ; ; }}
+ 
+fn m() {fn f ( ) { b ; "s" += true mut for}
+ 
+fn f() {loop impl [ >> struct self self}
+ 
+fn f() {|| struct 'a #[a] , ? return}
+ 
+fn f() {{}[break] % ..1; ({self; e; true;}, );}
+ fn f() {{} ([(break)] % (..1)); ({self; e; true;},);}
+fn f() {struct break , = loop == use}
+ 
+fn f() {fn match ..= > self loop ..=}
+ 
+fn f() {-> self use . else struct match}
+ 
+fn f() {in :: struct self & pub loop}
+ 
+fn f() {use struct ? ) == loop while}
+ 
+fn m() {fn f ( ) { e ? % % ! false . || b ; }}
+ 
+fn f() {self? == loop {y} % super::super::c::c;}
+ fn f() {(self? == (loop {y} % super::super::c::c));}
+fn f() {#[a] while else 'a else 2 'a}
+ 
+fn f() {struct || for . if pub return}
+ 
+fn f() {if struct if 'a else ? break}
+ 
+fn f() {mut else * > struct while struct}
+ 
+fn f() {match fn ) else return #[a] =>}
+ 
+fn f() {return else #[a] + [ while &}
+ 
+fn m() {fn == fn f ( ) { * continue . a ( ) ; }}
+ 
+fn f() {? fn ! - >> while ->}
+ 
+fn f() {2 break | struct 'a => <}
+ 
+fn f() {else = += - -> =>}
+ 
+fn f() {:: : ] if : match self}
+ 
+fn f() {break ! & += for || (}
+ 
+fn f() {c impl mut . return let 'a}
+ 
+fn f() {use || ! >> while fn}
+ 
+fn f() {pub #[a] loop || ? &&}
+ 
+fn f() {> += . & 2 } else}
+ 
+fn f() {match -> += == += [}
+ 
+fn f() {} -> #[a] in => mut 2}
+ 
+fn f() {if pub mut ? } break ;}
+ 
+fn f() {mut ..= else self :: loop}
+ 
+fn f() {] :: 2 #[a] ! use}
+ 
+fn f() {[ += mut fn impl <}
+ 
+fn f() {* loop > < mut self}
+ 
+fn f() {loop += => use , .}
+ 
+fn f() {. if - += >> use :}
+ 
+fn f() {} . == else 1 self}
+ 
+fn f() {< ? self break for & struct}
+ 
+fn f() {for , fn & impl -> ->}
+ 
+fn f() {1 == ] += : use <}
+ 
+fn f() {match == == && ->}
+ 
+fn f() {impl += in ] for }}
+ 
+fn f() {else == #[a] 2 pub a}
+ 
+fn f() {impl 2 struct ? ? ! ==}
+ 
+fn f() {match => . for else else ,}
+ 
+fn f() {..= pub 2 ! 2 -> else}
+ 
+fn f() {&& fn | match += ?}
+ 
+fn f() {>> loop && in . in +}
+ 
+fn f() {- . ] - T + struct}
+ 
+fn f() {in && : += , -> |}
+ 
+fn f() {: > .. >> - mut for}
+ 
+fn f() {, in | impl match ] <}
+ 
+fn f() {mut || > == use let}
+ 
+fn f() {for * = mut = break +=}
+ 
+fn f() {: T impl in impl + impl}
+ 
+fn f() {&& => match } struct [ >}
+ 
+fn f() {a else ..= match . 'a}
+ 
+fn f() {for self => for if 'a 2}
+ 
+fn f() {? 1 for && | #[a] T}
+ 
+fn f() {match mut + && use +=}
+ 
+fn f() {mut * use use impl ; 1}
+ 
+fn f() {* break = match else else <}
+ 
+fn f() {< * impl >> impl ..= >}
+ 
+fn f() {'a fn ) :: match + =>}
+ 
+fn f() {..= || & . => else for}
+ 
+fn f() {return => while impl 2 =>}
+ 
+fn f() {x..continue >> &c;}
+ fn f() {(x..((continue) >> (&c)));}
+fn f() {else >> == >> => 2 loop}
+ 
+fn f() {1 2 return fn 'a}
+ 
+fn f() {impl && ? } => if =>}
+ 
+fn f() {: . ? match loop}
+ 
+fn f() {: | < || , struct )}
+ 
+fn f() {? loop pub break * ..=}
+ 
+fn f() {2 if if == struct}
+ 
+fn f() {use impl & :: ] == match}
+ 
+fn f() {'a || 2 ..= match >}
+ 
+fn f() {&& pub ] 1 ; -> :}
+ 
+fn f() {> . #[a] || } 'a &&}
+ 
+fn f() {> >> += & 2 match}
+ 
+fn f() {| in => let * return break}
+ 
+fn f() {- | . for * mut impl}
+ 
+fn f() {let => + in += let}
+ 
+fn f() {) > , * || #[a] ..}
+ 
+fn f() {> - pub + : #[a] T}
+ 
+fn f() {-> impl - < fn 2 a}
+ 
+fn f() {else 'a for * -> - ]}
+ 
+fn f() {self .. || => [ ! +=}
+ 
+fn f() {[ impl .. : || += *}
+ 
+fn f() {- + :: break fn - !}
+ 
+fn f() {a if mut == & loop .}
+ 
+fn f() {fn = , use mut #[a]}
+ 
+fn f() {'a += pub let return >>}
+ 
+fn f() {( += = + . pub >}
+ 
+fn f() {- || * else :: !}
+ 
+fn f() {: < return in ! pub 'a}
+ 
+fn f() {= = use = . self}
+ 
+fn f() {pub & + 2 [ >> #[a]}
+ 
+fn f() {.. mut in == [ ;}
+ 
+fn f() {+= > use 2 ..= | .}
+ 
+fn f() {! loop : => -> use ==}
+ 
+fn f() {if { < 'a struct .}
+ 
+fn f() {[ else ! && = pub for}
+ 
+fn f() {self : impl let fn : ->}
+ 
+fn f() {} 2 for pub match &&}
+ 
+fn f() {:: | loop 2 | ..}
+ 
+fn f() {[ let ? 'a -> T loop}
+ 
+fn f() {, in => ? while pub ..=}
+ 
+fn f() {) else - #[a] -> + )}
+ 
+fn f() {& + => => ! while >}
+ 
+fn f() {return * < loop ! return}
+ 
+fn f() {mut 2 while 2 -> .. *}
+ 
+fn f() {+= .. - : ] :: ==}
+ 
+fn f() {c ? : let if => in}
+ 
+fn f() {use - && 'a ..= +}
+ 
+fn f() {struct < & while = >}
+ 
+fn f() {struct == => | >}
+ 
+fn f() {else ! + || >> + |}
+ 
+fn f() {loop | pub || if && ::}
+ 
+fn f() {let :: , in mut :: 1}
+ 
+fn f() {in use [ pub && [}
+ 
+fn f() {& > , < pub 1 use}
+ 
+fn f() {if in pub struct in fn self}
+ 
+fn f() {'a if < impl return .. in}
+ 
+fn f() {'a & < += 2 pub pub}
+ 
+fn f() {? in [ -> == && break}
+ 
+fn f() {return :: => += += impl}
+ 
+fn f() {let ; :: return return}
+ 
+fn f() {else < ! for == in ..}
+ 
+fn f() {return > return >> T ;}
+ fn f() {((return) > ((return) >> T));}
+fn f() {..= if + mut loop}
+ 
+fn f() {=> impl * + impl use}
+ 
+fn f() {} return += + +=}
+ 
+fn f() {loop 1 a use * [ .}
+ 
+fn f() {break -> if ; > ..= struct}
+ 
+fn f() {:: - ! . - while}
+ 
+fn f() {impl self for => #[a] T}
+ 
+fn f() {in let #[a] = :: && +}
+ 
+fn f() {+= < = == pub #[a]}
+ 
+fn f() {let 'a && while < .. let}
+ 
+fn f() {* && if else pub}
+ 
+fn f() {? >> || while fn while +}
+ 
+fn f() {.. loop for 'a impl [ ?}
+ 
+fn f() {while . let while :: b ->}
+ 
+fn f() {&& ..= fn ) + 'a 'a}
+ 
+fn f() {break * ? :: : if #[a]}
+ 
+fn f() {let + match - match}
+ 
+fn f() {return => == mut | let}
+ 
+fn f() {else && < - & pub ]}
+ 
+fn f() {- ..= ? [ :: += in}
+ 
+fn f() {2 += struct impl 2 >>}
+ 
+fn f() {- in > -> 2 else}
+ 
+fn f() {pub [ #[a] ? for - =}
+ 
+fn f() {while < use while - 2}
+ 
+fn f() {:: > 2 ] pub mut ..}
+ 
+fn f() {while ! mut -> pub}
+ 
+fn f() {: use else let = loop break}
+ 
+fn f() {-> [ use ? break else match}
+ 
+fn f() {== < ..= == | { self}
+ 
+fn f() {>> == 2 else .. += {}
+ 
+fn f() {2 if | : & -> in}
+ 
+fn f() {=> .. ..= 'a >> pub}
+ 
+fn f() {. loop if || let #[a] !}
+ 
+fn f() {1 else in + use .. pub}
+ 
+fn f() {|| return false == {c};}
+ fn f() {(|| (return (false == {c})));}
+fn f() {else ; || | if += if}
+ 
+fn f() {break 2.5 <<= ..false;}
+ fn f() {(break (2.5 <<= (..false)));}
+fn f() {'a | * == ..= => )}
+ 
+fn f() {>> [ & == + == -}
+ 
+fn f() {< - fn ..= while += use}
+ 
+fn f() {? || ; mut ! struct +}
+ 
+fn f() {! match self 'a in :: [}
+ 
+fn f() {[7; b] /= [7..=d; !"s"];}
+ fn f() {([7; b] /= [(7..=d); (!"s")]);}
+fn f() {2 += break}
+ fn f() {(2 += (break))}
+fn f() {! break = 2}
+ fn f() {((!(break)) = 2)}
+fn f() {? if | < | ? &}
+ 
+fn f() {if > => >> )}
+ 
+fn f() {| += ; == . ,}
+ 
+fn f() {, += :: in ,}
+ 
+fn f() {return ! || ..}
+ fn f() {(return (!(|| (..))))}

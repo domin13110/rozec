@@ -259,12 +259,13 @@ priv fn reference(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
     if !enter(mut p, depth + 1) { return missing_expr(mut p) }
     let start = is_half(p)
     let token = bump_first(mut p)
-    if p.kind == .And && is_half(p) == .Half {
-        let value = reference(mut p, flags, depth + 1)
-        return p.b.reference(token, start, false, value)
-    }
     // `&'a: {}` has a label.
     if p.kind == .Label && peek(p) != .Colon { lifetime(mut p) }
+    if p.kind == .Ident && peek(p) is .Const | .Mut {
+        // `&raw const value`
+        report(mut p, token, p.at + 1, .RawPointer)
+        for _ in 0..2 { let _ = bump(mut p) }
+    }
     let is_mut = eat(mut p, .Mut)
     let value = prefix(mut p, flags & (NO_STRUCT | LINE), depth + 1)
     p.b.reference(token, start, is_mut, value)
@@ -284,7 +285,6 @@ priv fn suffixes(mut p: Parser, first: ast.Id<ast.Expr>, depth: u32) -> ast.Id<a
             }
             .OpenBracket => {
                 let open = bump(mut p)
-                if p.kind == .Int && peek(p) == .CloseBracket && is_zero(p, p.at) { report(mut p, p.at, p.at, .ZeroIndex) }
                 let index = expr(mut p, 0, depth + 1)
                 value = p.b.index(value, index, close(mut p, open, .CloseBracket))
             }
@@ -367,17 +367,12 @@ priv fn tuple_field(mut p: Parser, value: ast.Id<ast.Expr>) -> ast.Id<ast.Expr> 
     p.b.tuple_field(value, bump(mut p), index.to_u32())
 }
 
-/// Whether a number is just `0`.
-@cold
-priv fn is_zero(p: Parser, token: u32) -> bool {
-    let at = p.tokens.start(token.to_u64()).to_u64()
-    p.src[at] == '0' && p.tokens.end(p.src, token.to_u64()).to_u64() == at + 1
-}
-
 /// A statement or the body of an arm. Also gives whether it is complete without a `;` or `,`.
 priv fn line_expr(mut p: Parser, depth: u32) -> (ast.Id<ast.Expr>, bool) {
-    if p.kind == .Unsafe && peek(p) == .OpenBrace { report(mut p, p.at, p.at, .Unsafe)
-        let _ = bump(mut p) }
+    if p.kind == .Unsafe && peek(p) == .OpenBrace {
+        report(mut p, p.at, p.at, .Unsafe)
+        let _ = bump(mut p)
+    }
     if !starts_block(p.kind) { return (binary(mut p, 0, LINE, depth + 1), false) }
     let around = p.deepest
     p.deepest = 0
@@ -387,7 +382,7 @@ priv fn line_expr(mut p: Parser, depth: u32) -> (ast.Id<ast.Expr>, bool) {
     let is_complete = !(p.kind is .Dot | .Question)
     if !is_complete {
         value = suffixes(mut p, value, depth + 1)
-        if power(p.kind) > 0 { value = operators(mut p, value, first, 0, 0, depth + 1) }
+        value = operators(mut p, value, first, 0, LINE, depth + 1)
     }
     p.deepest = std.num.max(p.deepest, around)
     (value, is_complete)
@@ -603,9 +598,8 @@ priv fn format(mut p: Parser, value: ast.Id<ast.Expr>) -> ast.Id<ast.Hole> {
     if p.at == first { return value.as_hole() }
     let kind = p.kinds[first.to_u64()]
     let len = p.at - first
-    let format: ast.Format = if len == 1 && kind == .Question { .Debug } else if len == 2 && kind == .Pound && p.kinds[first.to_u64() + 1] == .Question {
-        .PrettyDebug
-    } else { .Other { first, last: p.at - 1 } }
+    // The lexer only gives a `#` in front of a `?` here.
+    let format: ast.Format = if len == 1 && kind == .Question { .Debug } else if len == 2 && kind == .Pound { .PrettyDebug } else { .Other { first, last: p.at - 1 } }
     p.b.hole(value, format, p.at - 1)
 }
 

@@ -73,7 +73,7 @@ priv fn item(mut p: Parser, first: u32, vis: ast.Vis, place: Place, depth: u32) 
         }
         .Use => {
             let _ = bump(mut p)
-            let tree = use_tree(mut p, depth + 1)
+            let tree = use_tree(mut p, false, depth + 1)
             p.b.use_item(first, vis, token, tree, end_item(mut p))
         }
         .Mod => mod_item(mut p, first, false)
@@ -112,7 +112,9 @@ priv fn modifiers(mut p: Parser) -> bool {
 
 /// The name after the keyword `token`.
 priv fn head(mut p: Parser, first: u32, vis: ast.Vis, token: u32) -> ast.Head {
-    ast.Head { first, vis, token, name: name(mut p).name }
+    let name = name(mut p).name
+    add_own_type(mut p, name)
+    ast.Head { first, vis, token, name }
 }
 
 /// The `;` after an item.
@@ -400,6 +402,8 @@ priv fn inner_items(mut p: Parser, items: ast.Pending<ast.Item>, place: Place, d
         p.b.add(items, p.b.with_attributes(list, id))
         if p.skipped is .Some(_) { wrong_skip(mut p) }
         if p.lost {
+            // What can't be an item, such as a `let`, may be where `skip` would stop.
+            if p.at == start && !(p.kinds[start.to_u64()] is .OpenParen | .OpenBracket | .OpenBrace) { p.at += 1 }
             let _ = skip(mut p, .Block)
             take_one(mut p, start)
             if p.kind == .Semi { let _ = bump(mut p) }
@@ -451,31 +455,46 @@ priv fn mod_item(mut p: Parser, first: u32, is_reported: bool) -> ast.Id<ast.Ite
     p.b.error(mark, first, last(p))
 }
 
-priv fn use_tree(mut p: Parser, depth: u32) -> ast.Id<ast.UseTree> {
+/// `in_std` says whether it is in the brackets of a path that starts with `std`.
+priv fn use_tree(mut p: Parser, in_std: bool, depth: u32) -> ast.Id<ast.UseTree> {
     let _ = enter(mut p, depth)
-    if p.kind == .Star { return p.b.use_glob(.None, bump(mut p)) }
-    if p.kind == .OpenBrace { return use_group(mut p, .None, depth) }
+    if p.kind == .Star { return use_glob(mut p, .None, in_std) }
+    if p.kind == .OpenBrace { return use_group(mut p, .None, in_std, depth) }
+    let is_std = in_std || (p.kind == .Ident && word(mut p).word() is .Some(.Std))
     let path = path(mut p, .Plain, depth)
     if p.kind == .ColonColon {
         let _ = bump(mut p)
-        return if p.kind == .Star { p.b.use_glob(.Some(path), bump(mut p)) } else { use_group(mut p, .Some(path), depth) }
+        return if p.kind == .Star { use_glob(mut p, .Some(path), is_std) } else { use_group(mut p, .Some(path), is_std, depth) }
     }
-    if p.kind != .As { return path.as_use() }
+    if p.kind != .As {
+        // `use std::rc::Rc;` doesn't make it exist.
+        if !is_std && p.b.get(path) is .Scoped { name, .. } | .Name(name) { add_own_type(mut p, name) }
+        return path.as_use()
+    }
     let _ = bump(mut p)
     let Named { token, name } = if p.kind == .Underscore {
         let name = word(mut p)
         Named { token: bump(mut p), name }
     } else { name(mut p) }
     if p.lost { return path.as_use() }
+    add_own_type(mut p, name)
     p.b.use_rename(path, token, name)
 }
 
+priv fn use_glob(mut p: Parser, path: Option<ast.Id<ast.Path>>, in_std: bool) -> ast.Id<ast.UseTree> {
+    if !in_std { p.own_types = std.u64.MAX }
+    p.b.use_glob(path, bump(mut p))
+}
+
 /// `{a, b}`
-priv fn use_group(mut p: Parser, path: Option<ast.Id<ast.Path>>, depth: u32) -> ast.Id<ast.UseTree> {
+priv fn use_group(mut p: Parser, path: Option<ast.Id<ast.Path>>, in_std: bool, depth: u32) -> ast.Id<ast.UseTree> {
     let open = bump(mut p)
+    // `std::{thread, ..}`
+    let has_thread = path is .Some(before) && p.b.get(before) is .Name(name) && name.word() is .Some(.Std)
     let trees = p.b.open<ast.UseTree>()
     while more(p, .CloseBrace) {
-        let tree = use_tree(mut p, depth + 1)
+        if has_thread && p.kind == .Ident && word(mut p).word() is .Some(.Thread) { report(mut p, p.at, p.at, .Thread) }
+        let tree = use_tree(mut p, in_std, depth + 1)
         p.b.add(trees, tree)
         separate(mut p, open, .CloseBrace)
     }
@@ -509,7 +528,8 @@ priv fn attributes(mut p: Parser, list: ast.Pending<ast.Attribute>) -> Attribute
             let was_test = found.is_test
             found.is_test = false
             let _ = bump(mut p)
-            if p.kind == .Bang {
+            let is_inner = p.kind == .Bang
+            if is_inner {
                 report(mut p, first, p.at, .InnerAttribute)
                 let _ = bump(mut p)
             }
@@ -523,7 +543,7 @@ priv fn attributes(mut p: Parser, list: ast.Pending<ast.Attribute>) -> Attribute
             p.b.add(list, p.b.attribute(first, inside, end))
             if found.is_test { report(mut p, first, end, .TestAttribute) }
             found.is_test = found.is_test || was_test
-            if found.other is .None { found.other = .Some((first, end)) }
+            if found.other is .None && !is_inner { found.other = .Some((first, end)) }
         } else { return found }
     }
 }

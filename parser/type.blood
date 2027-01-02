@@ -186,6 +186,23 @@ priv fn wrong_type_name(mut p: Parser, token: u32, word: names.Word) {
     report(mut p, token, token, code)
 }
 
+/// Whether an error is about a type that the file has itself, such as its own `struct Box`.
+@cold
+priv fn is_own_type(src: [u8], tokens: lexer.Tokens, mut names: names.Names, own_types: u64, error: Error) -> bool {
+    if !(error.code is .StringType | .ListType | .FnTrait | .Pointer | .Mutex) { return false }
+    let token = error.first.to_u64()
+    // `Fn(A) -> B` is never one.
+    if error.code == .FnTrait && tokens.kinds[token + 1] == .OpenParen { return false }
+    let .Some(word) = names.add(src, tokens.start(token).to_u64()).word() else { return false }
+    own_types & bit_of(word) != 0
+}
+
+/// Notes a type with this name, from a definition or a `use`.
+@inline
+priv fn add_own_type(mut p: Parser, name: names.Name) { if name.word() is .Some(word) { p.own_types |= bit_of(word) } }
+
+priv fn bit_of(word: names.Word) -> u64 { 1 << std.arena.Ordinal.index(word) }
+
 priv fn is_number_type(name: names.Name) -> bool {
     name.word() is .Some(.I8 | .I16 | .I32 | .I64 | .I128 | .Isize | .U8 | .U16 | .U32 | .U64 | .U128 | .Usize | .F16 | .F32 | .F64 | .F128)
 }
@@ -341,10 +358,6 @@ priv fn tuple_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
 priv fn ref_type(mut p: Parser, depth: u32) -> ast.Id<ast.Type> {
     let start = is_half(p)
     let token = bump_first(mut p)
-    if p.kind == .And && is_half(p) == .Half {
-        let inside = type_with(mut p, false, depth + 1)
-        return p.b.type_ref(token, start, false, inside)
-    }
     if p.kind == .Label { lifetime(mut p) }
     let is_mut = eat(mut p, .Mut)
     let before = last(p)
@@ -496,6 +509,7 @@ priv fn type_params(mut p: Parser, depth: u32) -> Option<ast.Id<ast.TypeParams>>
             other_param(mut p, depth)
         } else {
             let Named { token, name } = name(mut p)
+            add_own_type(mut p, name)
             let list = p.b.open<ast.Path>()
             if p.kind == .Colon {
                 let _ = bump(mut p)

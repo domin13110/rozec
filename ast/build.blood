@@ -69,7 +69,7 @@ pub struct Mark {
 pub fn Builder.new(tokens: u64) -> Builder fails { TooManyTokens } {
     if tokens > MAX_TOKENS { fail TooManyTokens {} }
     // A little more than the examples need. `finish` gives back what is left.
-    Builder { tree: Tree { nodes: Vec.with_capacity(tokens * 5 / 8), extra: Vec.with_capacity(tokens * 7 / 16) }, open: [], innermost: 0 }
+    Builder { tree: Tree { nodes: Vec.with_capacity(tokens * 5 / 8), extra: Vec.with_capacity(tokens * 15 / 32) }, open: [], innermost: 0 }
 }
 
 @inline
@@ -298,7 +298,7 @@ priv fn and<T>(few: Few, id: Option<Id<T>>) -> Few {
 }
 
 /// A node that is a list: of `before`, the innermost open list, and `after`. Closes that list.
-@inline
+@inline(always)
 priv fn many(mut b: Builder, kind: Kind, token: u32, words: [u32], before: Few, from: u32, after: Few) -> u32 {
     assert from == b.innermost
     let start = from.to_u64()
