@@ -1,14 +1,34 @@
 /// Expressions, by precedence climbing.
 namespace parser
 
-/// What an expression can't be, or can be, because of what it is in. Same as rustc's `Restrictions`.
-///
-/// `Agent { .. }` isn't a struct, because a block comes after the condition.
-priv const NO_STRUCT: u32 = 1
-/// At the start of a statement or arm, where `{} (a)` and `{} - a` are two statements.
-priv const LINE: u32 = 2
-/// `let` is allowed: in a condition, and not inside of anything but `&&`.
-priv const ALLOW_LET: u32 = 4
+/// What an expression can or can't be because of what it is in. Same as rustc's `Restrictions`.
+@derive(Copy, Eq)
+priv struct Rules {
+    /// `Agent { .. }` isn't a struct, because a block comes after the condition.
+    no_struct: bool = false
+    /// At the start of a statement or arm, where `{} (a)` and `{} - a` are two statements.
+    is_line: bool = false
+    /// `let` is allowed: in a condition, and not inside of anything but `&&`.
+    allows_let: bool = false
+}
+
+priv const ANY: Rules = Rules {}
+priv const NO_STRUCT: Rules = Rules { no_struct: true }
+priv const LINE: Rules = Rules { is_line: true }
+
+/// For most of what is inside: no struct stays forbidden everywhere, and the rest doesn't hold there.
+@inline(always)
+priv fn only_struct(rules: Rules) -> Rules { Rules { no_struct: rules.no_struct } }
+
+@inline(always)
+priv fn without_let(rules: Rules) -> Rules { Rules { allows_let: false, ..rules } }
+
+@inline(always)
+priv fn without_line(rules: Rules) -> Rules { Rules { is_line: false, ..rules } }
+
+/// Whether a value comes next, for what doesn't need one. `for i in 1.. {` has a body there.
+@inline
+priv fn has_value(p: Parser, rules: Rules) -> bool { starts_expr(p.kind) && !(p.kind == .OpenBrace && rules.no_struct) }
 
 /// An operator between two values.
 @derive(Copy, Eq)
@@ -107,21 +127,30 @@ priv fn starts_expr(kind: lexer.Kind) -> bool {
 /// Whether the expression ends a statement or arm without a `;` or `,`.
 priv fn starts_block(kind: lexer.Kind) -> bool { kind is .OpenBrace | .If | .Match | .While | .Loop | .For | .Label }
 
-priv fn expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> { binary(mut p, 0, flags, depth) }
+priv fn expr(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> { binary(mut p, 0, rules, depth) }
+
+/// The expressions up to the closing `bracket`, which stays.
+priv fn exprs(mut p: Parser, list: ast.Pending<ast.Expr>, open: u32, bracket: lexer.Kind, depth: u32) {
+    while more(p, bracket) {
+        let value = expr(mut p, ANY, depth)
+        p.b.add(list, value)
+        separate(mut p, open, bracket)
+    }
+}
 
 /// An expression whose operators all bind tighter than `min`.
-priv fn binary(mut p: Parser, min: u32, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn binary(mut p: Parser, min: u32, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     // Most expressions are a single name or literal.
     if p.kind is .Ident | .Int | .Str && ends_expr(peek(p)) { return single(mut p) }
     let around = p.deepest
     p.deepest = 0
     let _ = enter(mut p, depth)
     let first = p.at
-    let value = if p.kind is .DotDot | .DotDotEq { range_to(mut p, flags, depth) } else {
-        let left = prefix(mut p, flags, depth)
+    let value = if p.kind is .DotDot | .DotDotEq { range_to(mut p, rules, depth) } else {
+        let left = prefix(mut p, rules, depth)
         // `..{} - a` is two statements too.
-        let is_complete = flags & LINE != 0 && starts_block(p.kinds[first.to_u64()]) && p.kinds[last(p).to_u64()] == .CloseBrace
-        if power(p.kind) > min && !is_complete { operators(mut p, left, first, min, flags, depth) } else { left }
+        let is_complete = rules.is_line && starts_block(kind_at(p, first)) && kind_at(p, last(p)) == .CloseBrace
+        if power(p.kind) > min && !is_complete { operators(mut p, left, first, min, rules, depth) } else { left }
     }
     p.deepest = std.num.max(p.deepest, around)
     value
@@ -139,7 +168,7 @@ priv fn single(mut p: Parser) -> ast.Id<ast.Expr> {
 }
 
 /// The operators after `left`, which starts at `first`.
-priv fn operators(mut p: Parser, left: ast.Id<ast.Expr>, first: u32, min: u32, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn operators(mut p: Parser, left: ast.Id<ast.Expr>, first: u32, min: u32, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     let value = left
     // The comparison that was just made.
     let compared: Option<u32> = .None
@@ -147,13 +176,12 @@ priv fn operators(mut p: Parser, left: ast.Id<ast.Expr>, first: u32, min: u32, f
         let kind = p.kind
         let strength = power(kind)
         if strength <= min { return value }
-        if strength <= OR && p.has_let && flags & ALLOW_LET != 0 {
+        if strength <= OR && p.has_let && rules.allows_let {
             report(mut p, p.at, p.at, .LetPlace)
             p.has_let = false
         }
         let token = bump(mut p)
-        // No struct stays forbidden everywhere. The rest only holds for some operators.
-        let inner = flags & NO_STRUCT
+        let inner = only_struct(rules)
         if strength != COMPARE { compared = .None }
         match operator(kind) {
             .Binary(op) => {
@@ -167,12 +195,12 @@ priv fn operators(mut p: Parser, left: ast.Id<ast.Expr>, first: u32, min: u32, f
                     if kind == .TildeEq { report(mut p, token, token, .LuauNotEqual) }
                     compared = .Some(token)
                 }
-                let right = binary(mut p, strength, if op == .And { flags & (NO_STRUCT | ALLOW_LET) } else { inner }, depth + 1)
+                let right = binary(mut p, strength, if op == .And { without_line(rules) } else { inner }, depth + 1)
                 value = p.b.binary(op, value, token, right)
             }
             .Set => {
                 // `_ = a` and `(a, _) = b`
-                if p.skipped is .Some(skipped) { if skipped >= first { p.skipped = .None } }
+                if p.placeholder is .Some(token) { if token >= first { p.placeholder = .None } }
                 let right = binary(mut p, SET - 1, inner, depth + 1)
                 value = p.b.assign(value, token, right)
             }
@@ -181,9 +209,8 @@ priv fn operators(mut p: Parser, left: ast.Id<ast.Expr>, first: u32, min: u32, f
                 value = p.b.assign_op(op, value, token, right)
             }
             .Range => {
-                // `for i in 1.. {` has a body, not an end.
-                let has_end = starts_expr(p.kind) && !(p.kind == .OpenBrace && flags & NO_STRUCT != 0)
-                let end: Option<ast.Id<ast.Expr>> = if has_end { .Some(binary(mut p, RANGE, flags & (NO_STRUCT | LINE), depth + 1)) } else { .None }
+                let has_end = has_value(p, rules)
+                let end: Option<ast.Id<ast.Expr>> = if has_end { .Some(binary(mut p, RANGE, without_let(rules), depth + 1)) } else { .None }
                 value = range(mut p, .Some(value), token, kind == .DotDotEq, end)
                 wrap(mut p)
                 return value
@@ -202,11 +229,11 @@ priv fn range(mut p: Parser, start: Option<ast.Id<ast.Expr>>, token: u32, is_inc
 }
 
 /// `..b`, `..=b` and `..`
-priv fn range_to(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn range_to(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     let is_inclusive = p.kind == .DotDotEq
     let token = bump(mut p)
-    let has_end = starts_expr(p.kind) && !(p.kind == .OpenBrace && flags & NO_STRUCT != 0)
-    let end: Option<ast.Id<ast.Expr>> = if has_end { .Some(binary(mut p, RANGE, flags & (NO_STRUCT | LINE), depth + 1)) } else { .None }
+    let has_end = has_value(p, rules)
+    let end: Option<ast.Id<ast.Expr>> = if has_end { .Some(binary(mut p, RANGE, without_let(rules), depth + 1)) } else { .None }
     range(mut p, .None, token, is_inclusive, end)
 }
 
@@ -216,7 +243,7 @@ priv fn cast(mut p: Parser, value: ast.Id<ast.Expr>, token: u32, depth: u32) -> 
     let errors = p.errors.len()
     let mark = p.b.mark()
     // `a as u32 < b` is a comparison here.
-    if p.kind == .Ident && is_number_type(word(mut p)) { let _ = bump(mut p) } else { let _ = type_(mut p, depth + 1) }
+    if p.kind == .Ident && is_number_type(word(mut p)) { advance(mut p) } else { let _ = type_(mut p, depth + 1) }
     p.b.rewind(mark)
     // Rust's names for types are the same mistake.
     p.errors.truncate(errors)
@@ -232,42 +259,42 @@ priv fn in_brackets(mut p: Parser, value: ast.Id<ast.Expr>) -> ast.Id<ast.Expr> 
 }
 
 /// A value with everything that is in front of it and after it, except for operators between two values.
-priv fn prefix(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn prefix(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     match p.kind {
-        .Minus => unary(mut p, .Neg, flags, depth)
-        .Bang => unary(mut p, .Not, flags, depth)
-        .Star => unary(mut p, .Deref, flags, depth)
-        .And | .AndAnd => reference(mut p, flags, depth)
-        .DotDot | .DotDotEq => range_to(mut p, flags, depth)
+        .Minus => unary(mut p, .Neg, rules, depth)
+        .Bang => unary(mut p, .Not, rules, depth)
+        .Star => unary(mut p, .Deref, rules, depth)
+        .And | .AndAnd => reference(mut p, rules, depth)
+        .DotDot | .DotDotEq => range_to(mut p, rules, depth)
         kind => {
-            let value = primary(mut p, flags, depth)
-            if flags & LINE != 0 && starts_block(kind) && !(p.kind is .Dot | .Question) { return value }
+            let value = primary(mut p, rules, depth)
+            if rules.is_line && starts_block(kind) && !(p.kind is .Dot | .Question) { return value }
             suffixes(mut p, value, depth)
         }
     }
 }
 
-priv fn unary(mut p: Parser, op: ast.UnaryOp, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn unary(mut p: Parser, op: ast.UnaryOp, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     if !enter(mut p, depth + 1) { return missing_expr(mut p) }
     let token = bump(mut p)
-    let value = prefix(mut p, flags & (NO_STRUCT | LINE), depth + 1)
+    let value = prefix(mut p, without_let(rules), depth + 1)
     p.b.unary(op, token, value)
 }
 
 /// `&value` and `&mut value`. `&&value` is two.
-priv fn reference(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn reference(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     if !enter(mut p, depth + 1) { return missing_expr(mut p) }
-    let start = is_half(p)
+    let start = start_of_next(p)
     let token = bump_first(mut p)
     // `&'a: {}` has a label.
     if p.kind == .Label && peek(p) != .Colon { lifetime(mut p) }
     if p.kind == .Ident && peek(p) is .Const | .Mut {
         // `&raw const value`
         report(mut p, token, p.at + 1, .RawPointer)
-        for _ in 0..2 { let _ = bump(mut p) }
+        for _ in 0..2 { advance(mut p) }
     }
     let is_mut = eat(mut p, .Mut)
-    let value = prefix(mut p, flags & (NO_STRUCT | LINE), depth + 1)
+    let value = prefix(mut p, without_let(rules), depth + 1)
     p.b.reference(token, start, is_mut, value)
 }
 
@@ -285,7 +312,7 @@ priv fn suffixes(mut p: Parser, first: ast.Id<ast.Expr>, depth: u32) -> ast.Id<a
             }
             .OpenBracket => {
                 let open = bump(mut p)
-                let index = expr(mut p, 0, depth + 1)
+                let index = expr(mut p, ANY, depth + 1)
                 value = p.b.index(value, index, close(mut p, open, .CloseBracket))
             }
             .Question => {
@@ -303,17 +330,13 @@ priv fn suffixes(mut p: Parser, first: ast.Id<ast.Expr>, depth: u32) -> ast.Id<a
 priv fn arguments(mut p: Parser, depth: u32) -> ast.Pending<ast.Expr> {
     let open = bump(mut p)
     let args = p.b.open<ast.Expr>()
-    while more(p, .CloseParen) {
-        let value = expr(mut p, 0, depth + 1)
-        p.b.add(args, value)
-        separate(mut p, open, .CloseParen)
-    }
+    exprs(mut p, args, open, .CloseParen, depth + 1)
     args
 }
 
 /// What comes after a `.`
 priv fn member(mut p: Parser, value: ast.Id<ast.Expr>, depth: u32) -> ast.Id<ast.Expr> {
-    let _ = bump(mut p)
+    advance(mut p)
     if p.kind != .Ident {
         if p.kind == .Int { return tuple_field(mut p, value) }
         if p.kind == .Await {
@@ -335,7 +358,7 @@ priv fn member(mut p: Parser, value: ast.Id<ast.Expr>, depth: u32) -> ast.Id<ast
         return p.b.method_call(value, name, args, end)
     }
     if p.kind != .ColonColon { return p.b.field(value, token, name) }
-    let _ = bump(mut p)
+    advance(mut p)
     if !(p.kind is .Lt | .Shl) {
         give_up(mut p, .ExpectedName)
         return p.b.field(value, token, name)
@@ -371,14 +394,14 @@ priv fn tuple_field(mut p: Parser, value: ast.Id<ast.Expr>) -> ast.Id<ast.Expr> 
 priv fn line_expr(mut p: Parser, depth: u32) -> (ast.Id<ast.Expr>, bool) {
     if p.kind == .Unsafe && peek(p) == .OpenBrace {
         report(mut p, p.at, p.at, .Unsafe)
-        let _ = bump(mut p)
+        advance(mut p)
     }
     if !starts_block(p.kind) { return (binary(mut p, 0, LINE, depth + 1), false) }
     let around = p.deepest
     p.deepest = 0
     let _ = enter(mut p, depth + 1)
     let first = p.at
-    let value = primary(mut p, 0, depth + 1)
+    let value = primary(mut p, ANY, depth + 1)
     let is_complete = !(p.kind is .Dot | .Question)
     if !is_complete {
         value = suffixes(mut p, value, depth + 1)
@@ -389,15 +412,15 @@ priv fn line_expr(mut p: Parser, depth: u32) -> (ast.Id<ast.Expr>, bool) {
 }
 
 /// A value without anything in front of it or after it.
-priv fn primary(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn primary(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     match p.kind {
         .Ident => {
-            if peek(p) is .ColonColon | .Bang { return path_expr(mut p, flags, depth) }
+            if peek(p) is .ColonColon | .Bang { return path_expr(mut p, rules, depth) }
             let name = word(mut p)
             let path = p.b.name(bump(mut p), name)
-            if p.kind == .OpenBrace && is_struct(mut p, flags) { struct_expr(mut p, path, depth) } else { path.as_expr() }
+            if p.kind == .OpenBrace && is_struct(mut p, rules) { struct_expr(mut p, path, depth) } else { path.as_expr() }
         }
-        .SelfValue | .SelfType | .Super | .Crate | .Lt | .Shl | .ColonColon | .Reserved => path_expr(mut p, flags, depth)
+        .SelfValue | .SelfType | .Super | .Crate | .Lt | .Shl | .ColonColon | .Reserved => path_expr(mut p, rules, depth)
         .Int => p.b.int(bump(mut p))
         .Float => p.b.float(bump(mut p))
         // The lexer has reported the `'a'`.
@@ -413,7 +436,7 @@ priv fn primary(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
         .OpenParen => parens(mut p, depth)
         .OpenBracket => list(mut p, depth)
         .OpenBrace => block(mut p, depth).as_expr()
-        .Or | .OrOr | .Move => closure(mut p, flags, depth)
+        .Or | .OrOr | .Move => closure(mut p, rules, depth)
         .If => if_expr(mut p, depth)
         .Match => match_expr(mut p, depth)
         .For => for_expr(mut p, depth)
@@ -426,52 +449,52 @@ priv fn primary(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
         .Label => labeled(mut p, depth)
         .Return => {
             let token = bump(mut p)
-            let value: Option<ast.Id<ast.Expr>> = if starts_expr(p.kind) { .Some(expr(mut p, 0, depth + 1)) } else { .None }
+            let value: Option<ast.Id<ast.Expr>> = if starts_expr(p.kind) { .Some(expr(mut p, ANY, depth + 1)) } else { .None }
             p.b.return_expr(token, value)
         }
         .Break => {
             let token = bump(mut p)
             let label = label(mut p)
-            let has_value = starts_expr(p.kind) && !(p.kind == .OpenBrace && flags & NO_STRUCT != 0)
-            let value: Option<ast.Id<ast.Expr>> = if has_value { .Some(expr(mut p, 0, depth + 1)) } else { .None }
+            let has_value = has_value(p, rules)
+            let value: Option<ast.Id<ast.Expr>> = if has_value { .Some(expr(mut p, ANY, depth + 1)) } else { .None }
             p.b.break_expr(token, label, value)
         }
         .Continue => {
             let token = bump(mut p)
             p.b.continue_expr(token, label(mut p))
         }
-        .Let => let_expr(mut p, flags, depth)
+        .Let => let_expr(mut p, rules, depth)
         .Underscore => {
             let token = bump(mut p)
-            if p.skipped is .None { p.skipped = .Some(token) }
+            if p.placeholder is .None { p.placeholder = .Some(token) }
             p.b.underscore(token)
         }
-        _ => other_expr(mut p, flags, depth)
+        _ => other_expr(mut p, rules, depth)
     }
 }
 
 /// What only Rust has, types as values, and mistakes.
 @cold
-priv fn other_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn other_expr(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     let _ = enter(mut p, depth + 1)
     let token = p.at
     match p.kind {
         .Dyn | .Fn if p.has_type_values => return type_(mut p, depth + 1).as_expr()
         .Async | .Await | .Unsafe => {
             let code: Error.Code = if p.kind == .Async { .Async } else if p.kind == .Await { .Await } else { .Unsafe }
-            let _ = bump(mut p)
-            if p.kind == .Move && peek(p) == .OpenBrace { let _ = bump(mut p) }
+            advance(mut p)
+            if p.kind == .Move && peek(p) == .OpenBrace { advance(mut p) }
             report(mut p, token, last(p), code)
-            return prefix(mut p, flags, depth + 1)
+            return prefix(mut p, rules, depth + 1)
         }
         .Const if peek(p) == .OpenBrace => {
             report(mut p, token, token, .Unsupported)
-            let _ = bump(mut p)
+            advance(mut p)
             return block(mut p, depth + 1).as_expr()
         }
         .Pound | .DocOuter | .DocInner => {
             stray_attributes(mut p)
-            return if p.lost { missing_expr(mut p) } else { prefix(mut p, flags, depth + 1) }
+            return if p.lost { missing_expr(mut p) } else { prefix(mut p, rules, depth + 1) }
         }
         _ => give_up(mut p, .ExpectedExpr)
     }
@@ -479,7 +502,7 @@ priv fn other_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
 }
 
 /// A path that is more than one name, and what can come after it: `name! ()` and `name {}`.
-priv fn path_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn path_expr(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     let mark = p.b.mark()
     let first = p.at
     let path = path(mut p, .Value, depth)
@@ -487,7 +510,7 @@ priv fn path_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
         macro_call(mut p, first)
         return p.b.error(mark, first, last(p))
     }
-    if p.kind == .OpenBrace && is_struct(mut p, flags) {
+    if p.kind == .OpenBrace && is_struct(mut p, rules) {
         check_not_qualified(mut p, first)
         return struct_expr(mut p, path, depth)
     }
@@ -495,15 +518,15 @@ priv fn path_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
 }
 
 /// `<T>::Open` can't be taken apart or made. `first` is where the path before the next token starts.
-priv fn check_not_qualified(mut p: Parser, first: u32) { if p.kinds[first.to_u64()] is .Lt | .Shl { report(mut p, first, p.at, .Unsupported) } }
+priv fn check_not_qualified(mut p: Parser, first: u32) { if kind_at(p, first) is .Lt | .Shl { report(mut p, first, p.at, .Unsupported) } }
 
 /// Leaves out `! (..)` after a path.
 @cold
 priv fn macro_call(mut p: Parser, first: u32) {
     report(mut p, first, p.at, .Macro)
-    let _ = bump(mut p)
+    advance(mut p)
     // `macro_rules! name {}`
-    if p.kind == .Ident { let _ = bump(mut p) }
+    if p.kind == .Ident { advance(mut p) }
     if p.kind is .OpenParen | .OpenBracket | .OpenBrace { skip_group(mut p) }
 }
 
@@ -522,15 +545,15 @@ priv fn skip_group(mut p: Parser) {
         if p.kind is .OpenParen | .OpenBracket | .OpenBrace | .TemplateHead { depth += 1 }
         if p.kind is .CloseParen | .CloseBracket | .CloseBrace | .TemplateTail { depth -= 1 }
         if depth == 0 { break }
-        let _ = bump(mut p)
+        advance(mut p)
     }
     let _ = close(mut p, open, bracket)
 }
 
 /// Whether the `{` after a path starts the fields of a struct.
 @inline
-priv fn is_struct(mut p: Parser, flags: u32) -> bool {
-    if flags & NO_STRUCT == 0 { return true }
+priv fn is_struct(mut p: Parser, rules: Rules) -> bool {
+    if !rules.no_struct { return true }
     // No block starts like this.
     if peek(p) != .Ident || !(peek_second(p) is .Colon | .Comma) { return false }
     report(mut p, p.at - 1, p.at, .StructInCondition)
@@ -550,15 +573,15 @@ priv fn struct_expr(mut p: Parser, path: ast.Id<ast.Path>, depth: u32) -> ast.Id
         if p.kind == .DotDot {
             let token = bump(mut p)
             if p.kind == .CloseBrace {
-                if p.skipped is .None { p.skipped = .Some(token) }
+                if p.placeholder is .None { p.placeholder = .Some(token) }
                 rest = .Skip
-            } else { rest = .Base(expr(mut p, 0, depth + 1)) }
+            } else { rest = .Base(expr(mut p, ANY, depth + 1)) }
             break
         }
         let Named { token, name } = name(mut p)
         if p.kind == .Colon {
-            let _ = bump(mut p)
-            let value = expr(mut p, 0, depth + 1)
+            advance(mut p)
+            let value = expr(mut p, ANY, depth + 1)
             p.b.add(fields, p.b.field_init(token, name, value))
         } else {
             if p.kind is .Eq | .EqEq { give_up(mut p, .ExpectedColon) }
@@ -575,28 +598,28 @@ priv fn template(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
     let first = bump(mut p)
     let holes = p.b.open<ast.Hole>()
     loop {
-        let value = expr(mut p, 0, depth + 1)
+        let value = expr(mut p, ANY, depth + 1)
         let hole = if p.kind == .Colon { format(mut p, value) } else { value.as_hole() }
         p.b.add(holes, hole)
         if p.kind == .TemplateMiddle {
-            let _ = bump(mut p)
+            advance(mut p)
             continue
         }
         if p.kind == .TemplateTail { return p.b.template(first, holes, bump(mut p)) }
         give_up(mut p, .ExpectedHoleEnd)
         if !skip(mut p, .Hole) { return p.b.template(first, holes, last(p)) }
         let token = bump(mut p)
-        if p.kinds[token.to_u64()] == .TemplateTail { return p.b.template(first, holes, token) }
+        if kind_at(p, token) == .TemplateTail { return p.b.template(first, holes, token) }
     }
 }
 
 /// `:?` and everything else up to the end of the hole.
 priv fn format(mut p: Parser, value: ast.Id<ast.Expr>) -> ast.Id<ast.Hole> {
-    let _ = bump(mut p)
+    advance(mut p)
     let first = p.at
-    while !(p.kind is .TemplateMiddle | .TemplateTail | .Eof) { let _ = bump(mut p) }
+    while !(p.kind is .TemplateMiddle | .TemplateTail | .Eof) { advance(mut p) }
     if p.at == first { return value.as_hole() }
-    let kind = p.kinds[first.to_u64()]
+    let kind = kind_at(p, first)
     let len = p.at - first
     // The lexer only gives a `#` in front of a `?` here.
     let format: ast.Format = if len == 1 && kind == .Question { .Debug } else if len == 2 && kind == .Pound { .PrettyDebug } else { .Other { first, last: p.at - 1 } }
@@ -610,16 +633,12 @@ priv fn parens(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
         let none = p.b.open<ast.Expr>()
         return p.b.tuple(open, none, bump(mut p))
     }
-    let first = expr(mut p, 0, depth + 1)
+    let first = expr(mut p, ANY, depth + 1)
     if p.kind == .CloseParen { return p.b.paren(open, first, bump(mut p)) }
     let items = p.b.open<ast.Expr>()
     p.b.add(items, first)
     separate(mut p, open, .CloseParen)
-    while more(p, .CloseParen) {
-        let value = expr(mut p, 0, depth + 1)
-        p.b.add(items, value)
-        separate(mut p, open, .CloseParen)
-    }
+    exprs(mut p, items, open, .CloseParen, depth + 1)
     let end = close(mut p, open, .CloseParen)
     p.b.tuple(open, items, end)
 }
@@ -631,32 +650,28 @@ priv fn list(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
         let none = p.b.open<ast.Expr>()
         return p.b.list(open, none, bump(mut p))
     }
-    let first = expr(mut p, 0, depth + 1)
+    let first = expr(mut p, ANY, depth + 1)
     if p.kind == .Semi {
-        let _ = bump(mut p)
-        let len = expr(mut p, 0, depth + 1)
+        advance(mut p)
+        let len = expr(mut p, ANY, depth + 1)
         return p.b.repeat(open, first, len, close(mut p, open, .CloseBracket))
     }
     let items = p.b.open<ast.Expr>()
     p.b.add(items, first)
     separate(mut p, open, .CloseBracket)
-    while more(p, .CloseBracket) {
-        let value = expr(mut p, 0, depth + 1)
-        p.b.add(items, value)
-        separate(mut p, open, .CloseBracket)
-    }
+    exprs(mut p, items, open, .CloseBracket, depth + 1)
     let end = close(mut p, open, .CloseBracket)
     p.b.list(open, items, end)
 }
 
 /// `move |a, b: T| -> R { .. }`
-priv fn closure(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
-    let start = is_half(p)
+priv fn closure(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
+    let start = start_of_next(p)
     let token = p.at
     let is_move = eat(mut p, .Move)
     let params = p.b.open<ast.Param>()
     if p.kind == .OrOr {
-        let _ = bump(mut p)
+        advance(mut p)
     } else if p.kind == .Or {
         let open = bump(mut p)
         while more(p, .Or) && p.kind != .OrOr {
@@ -672,27 +687,27 @@ priv fn closure(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
         let _ = close(mut p, open, .Or)
     } else { give_up(mut p, .ExpectedExpr) }
     if p.kind == .Arrow {
-        let _ = bump(mut p)
+        advance(mut p)
         let result = type_(mut p, depth + 1)
         let inside = body(mut p, depth + 1).as_expr()
         return p.b.closure(token, start, is_move, params, .Some(result), inside)
     }
-    let value = expr(mut p, flags & NO_STRUCT, depth + 1)
+    let value = expr(mut p, only_struct(rules), depth + 1)
     p.b.closure(token, start, is_move, params, .None, value)
 }
 
 /// What is between `if` or `while` and the block. Also the guard of an arm.
-priv fn condition(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
+priv fn condition(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
     let has_let = p.has_let
     p.has_let = false
-    let value = expr(mut p, flags | ALLOW_LET, depth)
+    let value = expr(mut p, Rules { allows_let: true, ..rules }, depth)
     p.has_let = has_let
     value
 }
 
 /// `let pat = value` in a condition
-priv fn let_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
-    if flags & ALLOW_LET != 0 { p.has_let = true } else if !is_first_on_line(p, p.at) { report(mut p, p.at, p.at, .LetPlace) } else {
+priv fn let_expr(mut p: Parser, rules: Rules, depth: u32) -> ast.Id<ast.Expr> {
+    if rules.allows_let { p.has_let = true } else if !is_first_on_line(p, p.at) { report(mut p, p.at, p.at, .LetPlace) } else {
         // A statement, and what is in front of it isn't finished.
         give_up(mut p, .ExpectedExpr)
         return missing_expr(mut p)
@@ -701,7 +716,7 @@ priv fn let_expr(mut p: Parser, flags: u32, depth: u32) -> ast.Id<ast.Expr> {
     let pat = pat(mut p, false, depth + 1)
     if !eat(mut p, .Eq) { give_up(mut p, .ExpectedEq) }
     // `&&` and `||` come after it.
-    let value = binary(mut p, AND, flags & NO_STRUCT, depth + 1)
+    let value = binary(mut p, AND, only_struct(rules), depth + 1)
     // Only after a `..`, which ends what is in front of it.
     if power(p.kind) > AND { report(mut p, p.at, p.at, .LetPlace) }
     p.b.let_expr(token, pat, value)
@@ -721,7 +736,7 @@ priv fn if_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
 
 /// From the `else` on.
 priv fn else_part(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
-    let _ = bump(mut p)
+    advance(mut p)
     if p.kind == .If { if_expr(mut p, depth + 1) } else { body(mut p, depth + 1).as_expr() }
 }
 
@@ -750,7 +765,7 @@ priv fn while_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
 priv fn for_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
     let token = bump(mut p)
     let pat = pat(mut p, false, depth + 1)
-    if p.kind == .In { let _ = bump(mut p) } else { give_up(mut p, .ExpectedIn) }
+    if p.kind == .In { advance(mut p) } else { give_up(mut p, .ExpectedIn) }
     let iter = expr(mut p, NO_STRUCT, depth + 1)
     let inside = body(mut p, depth + 1)
     p.b.for_expr(token, pat, iter, inside)
@@ -760,9 +775,9 @@ priv fn for_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
 priv fn labeled(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
     let token = p.at
     let name = label_name(mut p)
-    let _ = bump(mut p)
+    advance(mut p)
     if !eat(mut p, .Colon) { give_up(mut p, .ExpectedColon) }
-    let value = if p.kind is .Loop | .While | .For | .OpenBrace { primary(mut p, 0, depth) } else {
+    let value = if p.kind is .Loop | .While | .For | .OpenBrace { primary(mut p, ANY, depth) } else {
         give_up(mut p, .ExpectedLoop)
         missing_expr(mut p)
     }
@@ -773,7 +788,7 @@ priv fn labeled(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
 priv fn label(mut p: Parser) -> Option<names.Name> {
     if p.kind != .Label { return .None }
     let name = label_name(mut p)
-    let _ = bump(mut p)
+    advance(mut p)
     .Some(name)
 }
 
@@ -796,7 +811,7 @@ priv fn match_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
         }
         let pat = pat(mut p, false, depth + 1)
         let guard: Option<ast.Id<ast.Expr>> = .None
-        if eat(mut p, .If) { guard = .Some(condition(mut p, 0, depth + 1)) }
+        if eat(mut p, .If) { guard = .Some(condition(mut p, ANY, depth + 1)) }
         let arrow = fat_arrow(mut p)
         let (inside, is_complete) = line_expr(mut p, depth)
         p.b.add(arms, p.b.arm(pat, guard, arrow, inside))
@@ -809,14 +824,14 @@ priv fn match_expr(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
 
 priv fn fat_arrow(mut p: Parser) -> u32 {
     if p.kind == .FatArrow { return bump(mut p) }
-    if p.lost && p.kinds[p.at.to_u64()] == .FatArrow {
+    if p.lost && kind_at(p, p.at) == .FatArrow {
         // The pattern is broken, but it ends here.
         p.lost = false
         return bump(mut p)
     }
     if p.kind is .Arrow | .Eq | .Ge {
         // Clear enough.
-        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedFatArrow) }
+        report_new(mut p, p.at, p.at, .ExpectedFatArrow)
         return bump(mut p)
     }
     give_up(mut p, .ExpectedFatArrow)

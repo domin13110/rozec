@@ -1,5 +1,6 @@
 /// The parser: from tokens to `ast.Tree`, by recursive descent, with one token of lookahead and a second or third where
-/// Rust needs it. It never goes back to a token, so it takes linear time.
+/// Rust needs it. Only `receiver` looks at up to five, for `&'a mut self`. It takes linear time, as it never goes back, except for one
+/// token right before an error: the operator in `a < b < c`.
 ///
 /// - parse.blood: the tokens, mistakes and how it goes on after them
 /// - stmt.blood: statements and blocks
@@ -8,9 +9,10 @@
 /// - type.blood: types, paths, bounds and type parameters
 /// - item.blood: functions, structs and other items, and attributes
 ///
-/// **Mistakes.** There are two kinds:
+/// **Mistakes.** There are three ways to report one:
 ///
 /// - `report` is for something that is clear but wrong, such as `async`. Parsing goes on as if it weren't there.
+/// - `report_new` is the same, but only when no error before explains it.
 /// - `give_up` is for a token that doesn't fit. Until `skip` finds a place to go on, the parser is `lost`: it sees `Eof`
 ///   everywhere, so all functions finish quickly with what they have, and no other error is reported. Each function
 ///   always gives a node, with an `Error` for what is missing. Lists, conditions and statements are where it goes on,
@@ -49,7 +51,8 @@ priv struct Parser {
     at: u32
     /// For `Starts.next`.
     page: u32
-    /// What `at` is, or what is left of it when the grammar took its first byte, or `Eof` while `lost`.
+    /// What `at` is, or what is left of it when the grammar took its first byte (`is_split`), or `Eof` while `lost`. So
+    /// every loop ends by itself after a mistake. `kind_at` gives what is really there.
     kind: lexer.Kind
     /// After `give_up` and before the next `skip` that works.
     lost: bool = false
@@ -65,7 +68,7 @@ priv struct Parser {
     /// The `stmt` with the last `Lifetime` error.
     lifetime_stmt: Option<u32> = .None
     /// The first `_` or `..` that has to be on the left of an assignment.
-    skipped: Option<u32> = .None
+    placeholder: Option<u32> = .None
     /// The token of the last syntax error, reported or not, and the `stmt` then.
     failed: Option<(u32, u32)> = .None
     /// The `{` that were missing. As many `}` are left over, which isn't another mistake.
@@ -80,8 +83,8 @@ priv struct Parser {
     is_builtin_impl: bool = false
     /// In a `const` block that gives a type, where types are values.
     has_type_values: bool = false
-    /// The names of Rust's types that the file has a type of its own for: bit `n` is the word with number `n`. All, if there is a
-    /// `use a::*`.
+    /// The names of Rust's types that the file has a type of its own for: bit `n` is the word with number `n`. `ALL_TYPES` if
+    /// there is a `use a::*`.
     own_types: u64 = 0
 }
 
@@ -110,9 +113,17 @@ pub fn parse(src: [u8], tokens: lexer.Tokens, mut names: names.Names) -> Parsed 
 priv fn bump(mut p: Parser) -> u32 {
     let token = p.at
     p.at = token + 1
-    p.kind = p.kinds[p.at.to_u64()]
+    p.kind = kind_at(p, p.at)
     token
 }
+
+/// Takes the next token.
+@inline(always)
+priv fn advance(mut p: Parser) { let _ = bump(mut p) }
+
+/// The kind of any token, whatever `p.kind` is.
+@inline(always)
+priv fn kind_at(p: Parser, token: u32) -> lexer.Kind { p.kinds[token.to_u64()] }
 
 /// The kind of the token after the next one, which can't be `Eof`.
 @inline
@@ -123,14 +134,13 @@ priv fn peek_second(p: Parser) -> lexer.Kind { if peek(p) == .Eof { .Eof } else 
 
 /// The last token that was taken, maybe only in part.
 priv fn last(p: Parser) -> u32 {
-    let in_token = if p.lost { p.lost_in_token } else { is_half(p) == .Half }
-    if in_token || p.at == 0 { p.at } else { p.at - 1 }
+    if is_split(p) || p.at == 0 { p.at } else { p.at - 1 }
 }
 
 @inline
 priv fn eat(mut p: Parser, kind: lexer.Kind) -> bool {
     if p.kind != kind { return false }
-    let _ = bump(mut p)
+    advance(mut p)
     true
 }
 
@@ -141,10 +151,13 @@ priv fn bump_first(mut p: Parser) -> u32 {
     p.at
 }
 
-/// Whether the first byte of the next token is taken.
-priv fn is_half(p: Parser) -> ast.Start { if p.kind == p.kinds[p.at.to_u64()] { .Whole } else { .Half } }
+/// Whether the first byte of the next token is taken, as the grammar split it.
+priv fn is_split(p: Parser) -> bool { if p.lost { p.lost_in_token } else { p.kind != kind_at(p, p.at) } }
 
-/// The id of the name that the next token is.
+/// Where a node starts that starts with the next token.
+priv fn start_of_next(p: Parser) -> ast.Start { if is_split(p) { .Half } else { .Whole } }
+
+/// The id of the name that the next token is. Only for the next token, as `page` can't go back.
 @inline
 priv fn word(mut p: Parser) -> names.Name {
     let start = p.tokens.starts.next(p.at.to_u64(), mut p.page)
@@ -169,7 +182,7 @@ priv fn name(mut p: Parser) -> Named {
 @cold
 priv fn wrong_name(mut p: Parser) -> Named {
     if p.kind == .Reserved || (is_keyword(p.kind) && !is_first_on_line(p, p.at)) {
-        if !is_known(mut p) { report(mut p, p.at, p.at, .Reserved) }
+        report_new(mut p, p.at, p.at, .Reserved)
         let name = word(mut p)
         return Named { token: bump(mut p), name }
     }
@@ -206,19 +219,23 @@ priv fn give_up(mut p: Parser, code: Error.Code) { give_up_from(mut p, p.at, cod
 @cold
 priv fn give_up_from(mut p: Parser, first: u32, code: Error.Code) {
     if p.lost { return }
-    if code == .Unclosed && p.kinds[first.to_u64()] == .OpenBrace { p.is_unbalanced = true }
-    if !is_known(mut p) { p.errors.push(Error { first, last: p.at, code }) }
+    if code == .Unclosed && kind_at(p, first) == .OpenBrace { p.is_unbalanced = true }
+    report_new(mut p, first, p.at, code)
     get_lost(mut p)
 }
 
 priv fn get_lost(mut p: Parser) {
-    p.lost_in_token = is_half(p) == .Half
+    p.lost_in_token = is_split(p)
     p.lost = true
     p.kind = .Eof
 }
 
-/// Whether there is an error already that explains why the next token doesn't fit. It is the next one to compare with.
-priv fn is_known(mut p: Parser) -> bool {
+/// For a token that doesn't fit: the error is only added if none before explains it already.
+@cold
+priv fn report_new(mut p: Parser, first: u32, last: u32, code: Error.Code) { if !note_failure(mut p) { report(mut p, first, last, code) } }
+
+/// Notes that the next token doesn't fit, for comparing with the next time. Gives whether an error before this explains it.
+priv fn note_failure(mut p: Parser) -> bool {
     let before = p.failed
     p.failed = .Some((p.at, p.stmt))
     if p.kind == .Unknown { return true }
@@ -279,14 +296,14 @@ priv fn is_after(p: Parser, open: u32) -> bool {
 /// The `{` at `open` was never closed, and something after it starts at the next token.
 @cold
 priv fn end_early(mut p: Parser, open: u32) -> u32 {
-    if !is_known(mut p) { report(mut p, open, p.at, .Unclosed) }
+    report_new(mut p, open, p.at, .Unclosed)
     p.is_unbalanced = true
     last(p)
 }
 
 /// Whether nothing but spaces is in front of a token on its line.
 priv fn is_first_on_line(p: Parser, token: u32) -> bool {
-    if token == p.at && !p.lost && is_half(p) == .Half { return false }
+    if token == p.at && !p.lost && is_split(p) { return false }
     let at = p.tokens.start(token.to_u64()).to_u64()
     while at > 0 && (p.src[at - 1] == ' ' || p.src[at - 1] == '\t') { at -= 1 }
     at == 0 || p.src[at - 1] == '\n'
@@ -317,7 +334,7 @@ priv fn closes(kind: lexer.Kind, bracket: lexer.Kind) -> bool {
 
 /// Keywords that only start an item or `let`, so any `(` or `[` around them was never closed.
 priv fn starts_item(p: Parser, token: u32) -> bool {
-    match p.kinds[token.to_u64()] {
+    match kind_at(p, token) {
         .Let | .Struct | .Enum | .Trait | .Use => true
         .Fn | .Const | .Type => p.kinds[token.to_u64() + 1] == .Ident
         _ => false
@@ -326,54 +343,45 @@ priv fn starts_item(p: Parser, token: u32) -> bool {
 
 priv fn starts_stmt(p: Parser, token: u32) -> bool {
     starts_item(p, token)
-        || p.kinds[token.to_u64()] is .Impl | .Pub | .Mod | .Static | .Pound | .DocOuter | .DocInner | .If | .For | .While | .Loop | .Match | .Return | .Break | .Continue
+        || kind_at(p, token) is .Impl | .Pub | .Mod | .Static | .Pound | .DocOuter | .DocInner | .If | .For | .While | .Loop | .Match | .Return | .Break | .Continue
 }
 
 /// Whether a pattern was in front of this, so that a bracket in it was never closed.
-priv fn ends_pat(p: Parser, kind: lexer.Kind) -> bool { kind == .FatArrow || (kind == .Eq && p.kinds[p.stmt.to_u64()] is .Let | .If | .While) }
+priv fn ends_pat(p: Parser, kind: lexer.Kind) -> bool { kind == .FatArrow || (kind == .Eq && kind_at(p, p.stmt) is .Let | .If | .While) }
 
 /// Goes on with the next token that `stop` allows, and leaves out pairs of brackets on the way. Gives `false`, and stays
 /// `lost`, when something comes first that can't be a part of what it is in.
 @cold
 priv fn skip(mut p: Parser, stop: Stop) -> bool {
     let from = p.at
+    let found = go_to_stop(mut p, stop)
+    if p.at > from { p.lost_in_token = false }
+    if found {
+        p.lost = false
+        p.kind = kind_at(p, p.at)
+    }
+    found
+}
+
+/// Moves `p.at` to where `skip` ends.
+priv fn go_to_stop(mut p: Parser, stop: Stop) -> bool {
+    let is_for_stmt = stop is .Block | .File
     // The closing brackets of the open ones.
     let inside: Vec<lexer.Kind> = []
-    let found = false
     loop {
-        let kind = p.kinds[p.at.to_u64()]
-        if kind == .Eof { break }
-        let depth = inside.len()
-        if depth == 0 {
-            found = match stop {
-                .Block => kind is .Semi | .CloseBrace
-                .File => kind == .Semi
-                .Brace => kind == .OpenBrace
-                .List(close) => kind == .Comma || closes(kind, close)
-                .Close(close) => closes(kind, close)
-                .Hole => kind is .TemplateMiddle | .TemplateTail
+        let kind = kind_at(p, p.at)
+        if kind == .Eof { return false }
+        if inside.is_empty() {
+            if is_stop(stop, kind) { return true }
+            if is_end_of_all(p, stop, kind) { return false }
+            if starts_stmt(p, p.at) && is_first_on_line(p, p.at) {
+                if is_for_stmt { return true }
+                if starts_item(p, p.at) { return false }
             }
-            if found { break }
-            if ends_pat(p, kind) && stop is .List(.CloseParen | .CloseBracket) | .Close(.CloseParen | .CloseBracket) { break }
-            let is_type_or_closure = stop is .List(.Gt) | .List(.Or) | .Close(.Gt)
-            // `[a b; 3]`
-            let is_len = kind == .Semi && stop is .List(.CloseBracket) | .Close(.CloseBracket) && peek_second(p) == .CloseBracket
-            // The lexer knows which text belongs to a hole, so nothing else can end it.
-            if (kind == .Semi && !is_len && stop != .Hole) || (is_type_or_closure && kind is .OpenBrace | .Eq) { break }
-        }
-        let innermost = if depth == 0 { lexer.Kind.Eof } else { inside[depth - 1] }
-        let is_next_stmt = innermost != .CloseBrace && starts_item(p, p.at) && is_first_on_line(p, p.at)
-        if is_next_stmt || (kind == .Semi && innermost == .CloseParen) {
+        } else if is_never_closed(p, inside[inside.len() - 1], kind) {
             leave_brackets(mut inside)
-            if inside.is_empty() && is_next_stmt {
-                found = stop is .Block | .File
-                break
-            }
+            // Looks at the same token again, now outside of all brackets.
             if inside.is_empty() { continue }
-        }
-        if depth == 0 && stop is .Block | .File && starts_stmt(p, p.at) && is_first_on_line(p, p.at) {
-            found = true
-            break
         }
         match kind {
             .OpenParen => inside.push(.CloseParen)
@@ -381,35 +389,74 @@ priv fn skip(mut p: Parser, stop: Stop) -> bool {
             .OpenBrace => inside.push(.CloseBrace)
             .TemplateHead => inside.push(.TemplateTail)
             .CloseParen | .CloseBracket | .CloseBrace | .TemplateTail => {
-                if kind == .CloseBrace { leave_brackets(mut inside) }
-                let n = inside.len()
-                if n == 0 && depth > 0 { continue }
-                // Another bracket may have been forgotten inside this one.
-                if n > 0 && inside[n - 1] == kind { inside.truncate(n - 1) } else if n > 1 && inside[n - 2] == kind { inside.truncate(n - 2) } else if n == 0 {
-                    let goes_on = match stop {
-                        .Block | .File => true
-                        .Brace => peek(p) == .OpenBrace
-                        .List(.CloseBrace) | .Close(.CloseBrace) => kind != .CloseBrace
-                        _ => false
-                    }
-                    if !goes_on { break }
+                if inside.is_empty() {
+                    if !is_left_over(p, stop, kind) { return false }
+                } else {
+                    if kind == .CloseBrace { leave_brackets(mut inside) }
+                    if inside.is_empty() { continue }
+                    close_bracket(mut inside, kind)
                 }
-                if inside.is_empty() && kind == .CloseBrace && stop is .Block | .File && is_first_on_line(p, p.at + 1) {
+                let is_end_of_block = inside.is_empty() && kind == .CloseBrace && is_first_on_line(p, p.at + 1)
+                if is_end_of_block && is_for_stmt {
                     p.at += 1
-                    found = p.kinds[p.at.to_u64()] != .Eof
-                    break
+                    return kind_at(p, p.at) != .Eof
                 }
             }
             _ => {}
         }
         p.at += 1
     }
-    if p.at > from { p.lost_in_token = false }
-    if found {
-        p.lost = false
-        p.kind = p.kinds[p.at.to_u64()]
+}
+
+/// Whether `skip` looks for this token.
+priv fn is_stop(stop: Stop, kind: lexer.Kind) -> bool {
+    match stop {
+        .Block => kind is .Semi | .CloseBrace
+        .File => kind == .Semi
+        .Brace => kind == .OpenBrace
+        .List(close) => kind == .Comma || closes(kind, close)
+        .Close(close) => closes(kind, close)
+        .Hole => kind is .TemplateMiddle | .TemplateTail
     }
-    found
+}
+
+/// Whether the next token, which is in no brackets, comes after everything that `stop` could be in.
+priv fn is_end_of_all(p: Parser, stop: Stop, kind: lexer.Kind) -> bool {
+    if kind == .Semi {
+        // The lexer knows which text belongs to a hole, so nothing else can end it. And there is `[a b; 3]`.
+        let is_len = stop is .List(.CloseBracket) | .Close(.CloseBracket) && peek_second(p) == .CloseBracket
+        return stop != .Hole && !is_len
+    }
+    // Type arguments and the parameters of a closure have no `{` or `=`.
+    if stop is .List(.Gt) | .List(.Or) | .Close(.Gt) && kind is .OpenBrace | .Eq { return true }
+    stop is .List(.CloseParen | .CloseBracket) | .Close(.CloseParen | .CloseBracket) && ends_pat(p, kind)
+}
+
+/// Whether the next token shows that the innermost bracket was never closed: a statement on a new line, or a `;` in `(`.
+/// Both are fine in a `{`.
+priv fn is_never_closed(p: Parser, innermost: lexer.Kind, kind: lexer.Kind) -> bool {
+    if innermost == .CloseBrace { return false }
+    (kind == .Semi && innermost == .CloseParen) || (starts_item(p, p.at) && is_first_on_line(p, p.at))
+}
+
+/// Whether a closing bracket that was never opened is only left over, and not the end of what `stop` is in.
+priv fn is_left_over(p: Parser, stop: Stop, kind: lexer.Kind) -> bool {
+    match stop {
+        .Block | .File => true
+        .Brace => peek(p) == .OpenBrace
+        .List(.CloseBrace) | .Close(.CloseBrace) => kind != .CloseBrace
+        _ => false
+    }
+}
+
+/// Takes off the bracket that `kind` closes: the innermost, or the one around it, if that one was forgotten.
+priv fn close_bracket(mut inside: Vec<lexer.Kind>, kind: lexer.Kind) {
+    let len = inside.len()
+    if inside[len - 1] == kind {
+        inside.truncate(len - 1)
+    } else if len > 1 && inside[len - 2] == kind {
+        inside.truncate(len - 2)
+    }
 }
 
 /// Drops everything inside the innermost `{`.
@@ -425,7 +472,7 @@ priv fn more(p: Parser, close: lexer.Kind) -> bool { p.kind != close && p.kind !
 @inline
 priv fn separate(mut p: Parser, open: u32, close: lexer.Kind) {
     if p.kind == .Comma {
-        let _ = bump(mut p)
+        advance(mut p)
     } else if p.kind != close { wrong_separator(mut p, open, close) }
 }
 
@@ -442,8 +489,8 @@ priv fn is_comma(p: Parser, open: u32) -> bool {
 priv fn wrong_separator(mut p: Parser, open: u32, close: lexer.Kind) {
     if closes(p.kind, close) { return }
     if p.kind == .Semi && close == .CloseBrace && is_comma(p, open) {
-        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedComma) }
-        let _ = bump(mut p)
+        report_new(mut p, p.at, p.at, .ExpectedComma)
+        advance(mut p)
         return
     }
     if !p.lost {
@@ -451,7 +498,7 @@ priv fn wrong_separator(mut p: Parser, open: u32, close: lexer.Kind) {
         let is_new_line = !ends && is_first_on_line(p, p.at)
         if is_new_line && !starts_item(p, p.at) {
             // Only the `,` is missing.
-            if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedComma) }
+            report_new(mut p, p.at, p.at, .ExpectedComma)
             return
         }
         if ends || is_new_line { give_up_from(mut p, open, .Unclosed) } else { give_up(mut p, .ExpectedComma) }
@@ -482,7 +529,7 @@ priv fn open_brace(mut p: Parser) -> Option<u32> { if p.kind == .OpenBrace { .So
 priv fn missing_brace(mut p: Parser) -> Option<u32> {
     if !p.lost && p.kind != .Eof && is_first_on_line(p, p.at) && indent(p, p.at) is .Some(here) && indent(p, p.stmt) is .Some(outside) {
         // Further to the right, the body is there, only without its `{`. Otherwise this is the next statement.
-        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedBlock) }
+        report_new(mut p, p.at, p.at, .ExpectedBlock)
         p.is_unbalanced = true
         if here > outside { return .Some(last(p)) }
     } else {
@@ -498,8 +545,8 @@ priv fn missing_brace(mut p: Parser) -> Option<u32> {
 priv fn open_list(mut p: Parser) -> Option<u32> {
     let open = open_brace(mut p)
     if p.kind == .OpenBrace {
-        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedName) }
-        let _ = bump(mut p)
+        report_new(mut p, p.at, p.at, .ExpectedName)
+        advance(mut p)
     }
     open
 }

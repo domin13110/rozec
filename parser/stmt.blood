@@ -12,7 +12,7 @@ priv fn stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, scope: Stop, depth: u3
         .Pound | .DocOuter => attributed_stmt(mut p, stmts, depth)
         .DocInner => {
             let is_start = first == 0 || p.kinds[first.to_u64() - 1] is .OpenBrace
-            while p.kind == .DocInner { let _ = bump(mut p) }
+            while p.kind == .DocInner { advance(mut p) }
             if !is_start { report(mut p, first, last(p), .InnerDocPlace) }
             p.b.inner_doc(first, last(p))
         }
@@ -20,7 +20,7 @@ priv fn stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, scope: Stop, depth: u3
         _ => if starts_item_here(p) { item(mut p, first, .Private, .Free, depth).as_stmt() } else { expr_stmt(mut p, scope, depth) }
     }
     p.b.add(stmts, id)
-    if p.skipped is .Some(_) { wrong_skip(mut p) }
+    if p.placeholder is .Some(_) { report_placeholder(mut p) }
     if p.lost { next_stmt(mut p, stmts, id, scope) }
 }
 
@@ -41,7 +41,7 @@ priv fn expr_stmt(mut p: Parser, scope: Stop, depth: u32) -> ast.Id<ast.Stmt> {
     let first = p.at
     let mark = p.b.mark()
     let (value, is_complete) = line_expr(mut p, depth)
-    if p.skipped is .Some(_) { wrong_skip(mut p) }
+    if p.placeholder is .Some(_) { report_placeholder(mut p) }
     if p.kind == .Semi {
         let semi = bump(mut p)
         return p.b.semi(value, semi)
@@ -53,7 +53,7 @@ priv fn expr_stmt(mut p: Parser, scope: Stop, depth: u32) -> ast.Id<ast.Stmt> {
     let _ = skip(mut p, scope)
     take_one(mut p, first)
     let id: ast.Id<ast.Stmt> = p.b.error(mark, first, last(p))
-    if p.kind == .Semi { let _ = bump(mut p) }
+    if p.kind == .Semi { advance(mut p) }
     id
 }
 
@@ -61,18 +61,18 @@ priv fn expr_stmt(mut p: Parser, scope: Stop, depth: u32) -> ast.Id<ast.Stmt> {
 priv fn take_one(mut p: Parser, first: u32) {
     if p.at > first { return }
     p.at += 1
-    if !p.lost { p.kind = p.kinds[p.at.to_u64()] }
+    if !p.lost { p.kind = kind_at(p, p.at) }
 }
 
 /// `name! {}` needs no `;`. It is an error already.
-priv fn is_braced_macro(p: Parser, value: ast.Id<ast.Expr>) -> bool { p.kinds[last(p).to_u64()] == .CloseBrace && p.b.get(value) is .Error }
+priv fn is_braced_macro(p: Parser, value: ast.Id<ast.Expr>) -> bool { kind_at(p, last(p)) == .CloseBrace && p.b.get(value) is .Error }
 
 /// There is no `;`. Gives whether only that is missing.
 @cold
 priv fn missing_semi(mut p: Parser, code: Error.Code) -> bool {
     if p.lost { return false }
     if p.kind is .CloseBrace | .Eof || (is_first_on_line(p, p.at) && !(p.kind is .CloseParen | .CloseBracket)) {
-        if !is_known(mut p) { report(mut p, p.at, p.at, .ExpectedSemi) }
+        report_new(mut p, p.at, p.at, .ExpectedSemi)
         return true
     }
     give_up(mut p, code)
@@ -86,14 +86,14 @@ priv fn next_stmt(mut p: Parser, stmts: ast.Pending<ast.Stmt>, id: ast.Id<ast.St
     take_one(mut p, p.stmt)
     let from = p.b.so_far().span(id).last + 1
     if p.at > from { p.b.add(stmts, p.b.error(p.b.mark(), from, p.at - 1)) }
-    if p.kind == .Semi { let _ = bump(mut p) }
+    if p.kind == .Semi { advance(mut p) }
 }
 
 @cold
 priv fn stray_bracket(mut p: Parser) -> ast.Id<ast.Stmt> {
     if p.kind == .CloseBrace && p.missing_braces > 0 { p.missing_braces -= 1 } else {
         if p.kind == .CloseBrace { p.is_unbalanced = true }
-        if !is_known(mut p) { report(mut p, p.at, p.at, .UnexpectedClose) }
+        report_new(mut p, p.at, p.at, .UnexpectedClose)
     }
     let token = bump(mut p)
     p.b.error(p.b.mark(), token, token)
@@ -101,9 +101,9 @@ priv fn stray_bracket(mut p: Parser) -> ast.Id<ast.Stmt> {
 
 /// A `_` that no assignment has taken.
 @cold
-priv fn wrong_skip(mut p: Parser) {
-    if p.skipped is .Some(token) { report(mut p, token, token, .SkipPlace) }
-    p.skipped = .None
+priv fn report_placeholder(mut p: Parser) {
+    if p.placeholder is .Some(token) { report(mut p, token, token, .PlaceholderPlace) }
+    p.placeholder = .None
 }
 
 /// A `pub` in front of an item, or of a `let` outside of functions.
@@ -147,23 +147,23 @@ priv fn let_stmt(mut p: Parser, first: u32, vis: ast.Vis, depth: u32) -> ast.Id<
     let otherwise: Option<ast.Id<ast.Block>> = .None
     if eat(mut p, .Colon) { ty = .Some(type_(mut p, depth + 1)) }
     if p.kind == .Eq {
-        let _ = bump(mut p)
+        advance(mut p)
         let first_of_value = p.at
-        let id = expr(mut p, 0, depth + 1)
+        let id = expr(mut p, ANY, depth + 1)
         value = .Some(id)
         if p.kind == .Else {
             check_else_value(mut p, first_of_value, id)
-            let _ = bump(mut p)
+            advance(mut p)
             otherwise = .Some(body(mut p, depth + 1))
         }
     } else if p.lost && skip(mut p, .Close(.Eq)) {
         // The pattern or type is broken, and the value may still be fine.
-        let _ = bump(mut p)
-        value = .Some(expr(mut p, 0, depth + 1))
+        advance(mut p)
+        value = .Some(expr(mut p, ANY, depth + 1))
     }
     let id = p.b.let_stmt(token, pat, ty, value, otherwise)
     if vis != .Private { id = p.b.visible(first, vis, id) }
-    if p.kind == .Semi { let _ = bump(mut p) } else { let _ = missing_semi(mut p, if value is .None { .ExpectedEq } else { .ExpectedSemi }) }
+    if p.kind == .Semi { advance(mut p) } else { let _ = missing_semi(mut p, if value is .None { .ExpectedEq } else { .ExpectedSemi }) }
     id
 }
 
@@ -171,7 +171,7 @@ priv fn let_stmt(mut p: Parser, first: u32, vis: ast.Vis, depth: u32) -> ast.Id<
 @cold
 priv fn check_not_mut(mut p: Parser, token: u32) {
     for i in token + 1..p.at {
-        if p.kinds[i.to_u64()] == .Mut {
+        if kind_at(p, i) == .Mut {
             report(mut p, i, i, .PubMut)
             return
         }
@@ -181,7 +181,7 @@ priv fn check_not_mut(mut p: Parser, token: u32) {
 @cold
 priv fn check_else_value(mut p: Parser, first: u32, value: ast.Id<ast.Expr>) {
     let is_bool = p.b.get(value) is .Binary { op: .And | .Or, .. }
-    if is_bool || p.kinds[last(p).to_u64()] == .CloseBrace { report(mut p, first, last(p), .LetElseValue) }
+    if is_bool || kind_at(p, last(p)) == .CloseBrace { report(mut p, first, last(p), .LetElseValue) }
 }
 
 /// `{ .. }`

@@ -1,4 +1,5 @@
-/// Names that the grammar or the rules know. They are in every table, with the same id.
+/// Names that the grammar or the rules know. They are in every table, with the same id. At most 64, so that a set of them fits in
+/// a `u64`.
 namespace names
 
 @derive(Copy, Eq, std.arena.Ordinal)

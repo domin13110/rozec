@@ -3,14 +3,14 @@ namespace parser
 
 /// A pattern, also `a | b` and `| a`. `in_list` says whether it can be `..`.
 priv fn pat(mut p: Parser, in_list: bool, depth: u32) -> ast.Id<ast.Pat> {
-    if p.kind == .Or { let _ = bump(mut p) }
+    if p.kind == .Or { advance(mut p) }
     let first = pat_without_or(mut p, in_list, depth)
     if p.kind != .Or { return first }
     let token = p.at
     let items = p.b.open<ast.Pat>()
     p.b.add(items, first)
     while p.kind == .Or {
-        let _ = bump(mut p)
+        advance(mut p)
         let item = pat_without_or(mut p, false, depth)
         p.b.add(items, item)
     }
@@ -22,7 +22,7 @@ priv fn single_pat(mut p: Parser, depth: u32) -> ast.Id<ast.Pat> {
     if p.kind == .Ident && peek(p) is .Eq | .Colon { return bind(mut p, false, false, depth) }
     let first = p.at
     let id = pat(mut p, false, depth)
-    if p.kinds[first.to_u64()] == .Or || p.b.get(id) is .Or(_) { report(mut p, first, last(p), .OrPlace) }
+    if kind_at(p, first) == .Or || p.b.get(id) is .Or(_) { report(mut p, first, last(p), .OrPlace) }
     id
 }
 
@@ -33,7 +33,7 @@ priv fn pat_without_or(mut p: Parser, in_list: bool, depth: u32) -> ast.Id<ast.P
             if peek(p) is .OpenParen | .ColonColon | .OpenBrace | .DotDot | .DotDotEq | .Bang { path_pat(mut p, depth) } else { bind(mut p, false, in_list, depth) }
         }
         .Mut => {
-            let _ = bump(mut p)
+            advance(mut p)
             bind(mut p, true, in_list, depth)
         }
         .Underscore => p.b.wild(bump(mut p))
@@ -44,8 +44,8 @@ priv fn pat_without_or(mut p: Parser, in_list: bool, depth: u32) -> ast.Id<ast.P
         .DotDot | .DotDotEq => {
             let is_inclusive = p.kind == .DotDotEq
             let token = bump(mut p)
-            if starts_bound(p.kind) {
-                let end = bound_value(mut p, depth)
+            if starts_range_end(p.kind) {
+                let end = range_end(mut p, depth)
                 let value = p.b.range(.None, token, is_inclusive, .Some(end))
                 return p.b.pat_value(value)
             }
@@ -95,7 +95,7 @@ priv fn bind(mut p: Parser, is_mut: bool, in_list: bool, depth: u32) -> ast.Id<a
     let Named { token, name } = name(mut p)
     if p.lost { return missing_pat(mut p) }
     if p.kind != .At { return p.b.bind(is_mut, token, name) }
-    let _ = bump(mut p)
+    advance(mut p)
     let inside = pat_without_or(mut p, in_list, depth + 1)
     p.b.bind_at(is_mut, token, name, inside)
 }
@@ -139,19 +139,19 @@ priv fn struct_pat(mut p: Parser, path: ast.Id<ast.Path>, depth: u32) -> ast.Id<
             if !more(p, .CloseBrace) { break }
         }
         if p.kind == .DotDot {
-            let _ = bump(mut p)
+            advance(mut p)
             has_rest = true
             break
         }
         if p.kind == .Ref {
             report(mut p, p.at, p.at, .RefKeyword)
-            let _ = bump(mut p)
+            advance(mut p)
         }
         let is_mut = p.kind == .Mut
-        if is_mut { let _ = bump(mut p) }
+        if is_mut { advance(mut p) }
         let Named { token, name } = name(mut p)
         if p.kind == .Colon && !is_mut {
-            let _ = bump(mut p)
+            advance(mut p)
             let inside = pat(mut p, false, depth + 1)
             p.b.add(fields, p.b.pat_field(token, name, inside))
         } else { p.b.add(fields, p.b.short_pat_field(is_mut && !p.lost, token, name)) }
@@ -185,7 +185,7 @@ priv fn pats(mut p: Parser, items: ast.Pending<ast.Pat>, open: u32, bracket: lex
     while more(p, bracket) {
         let first = p.at
         let item = pat(mut p, true, depth + 1)
-        if p.kinds[first.to_u64()] == .DotDot && p.b.get(item) is .Rest {
+        if kind_at(p, first) == .DotDot && p.b.get(item) is .Rest {
             if has_rest { report(mut p, first, first, .RestPlace) }
             has_rest = true
         }
@@ -226,16 +226,16 @@ priv fn pat_range(mut p: Parser, start: ast.Id<ast.Expr>, depth: u32) -> ast.Id<
     if !(p.kind is .DotDot | .DotDotEq) { return p.b.pat_value(start) }
     let is_inclusive = p.kind == .DotDotEq
     let token = bump(mut p)
-    let end: Option<ast.Id<ast.Expr>> = if starts_bound(p.kind) { .Some(bound_value(mut p, depth)) } else { .None }
+    let end: Option<ast.Id<ast.Expr>> = if starts_range_end(p.kind) { .Some(range_end(mut p, depth)) } else { .None }
     let value = range(mut p, .Some(start), token, is_inclusive, end)
     p.b.pat_value(value)
 }
 
-priv fn starts_bound(kind: lexer.Kind) -> bool {
+priv fn starts_range_end(kind: lexer.Kind) -> bool {
     kind is .Int | .Float | .Str | .Char | .True | .False | .Minus | .Ident | .SelfValue | .SelfType | .Super | .Crate | .Lt | .Shl | .ColonColon
 }
 
 /// The end of a range: a literal or a constant.
-priv fn bound_value(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
+priv fn range_end(mut p: Parser, depth: u32) -> ast.Id<ast.Expr> {
     if p.kind is .Int | .Float | .Str | .Char | .True | .False | .Minus { literal(mut p) } else { path(mut p, .Value, depth).as_expr() }
 }

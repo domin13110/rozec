@@ -60,7 +60,7 @@ pub enum Error.Code {
     /// The value of a `let ... else` that ends in `}`, or is an `&&` or `||`. It needs brackets.
     LetElseValue
     /// `_`, or `..` in a struct, as a value. They are only for the left side of an assignment.
-    SkipPlace
+    PlaceholderPlace
     /// `a | b` as the pattern of a `let` or parameter. It needs brackets.
     OrPlace
     /// `..` as a pattern outside of a tuple or list, or twice in one.

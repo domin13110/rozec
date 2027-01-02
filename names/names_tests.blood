@@ -117,7 +117,7 @@ test "names that differ in one or two bytes are spread out" {
 
 test "the known words have the same id in every table" {
     let names = Names.new()
-    assert names.len() == WORDS
+    assert names.len() == WORDS && WORDS <= 64
     for i in 0..WORDS {
         let word: Word = std.arena.Ordinal.of(i)
         let text = text_of(word)
