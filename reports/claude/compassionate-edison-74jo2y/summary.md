@@ -12,7 +12,8 @@ rustc's source.
 | 3. Parser | yes | yes | yes | tree memory yes (12.5x to 13.5x), time yes on `common.roze` (10.6x), **no on `varied.roze` (8.2x)** |
 
 What missed the target is in [handoff.md](handoff.md), the reviewers' self-assessments in
-[self-assessment.md](self-assessment.md), and questions in [open questions.md](<open questions.md>).
+[self-assessment.md](self-assessment.md), questions in [open questions.md](<open questions.md>), and a later review of readability and struct packing in
+[code review.md](<code review.md>).
 
 ## Phase 1: Lexer
 
