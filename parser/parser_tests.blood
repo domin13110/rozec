@@ -363,11 +363,11 @@ test "files share one table of names" {
 }
 
 test "too many tokens" {
-    // Only the number of tokens matters, so these can all be the same.
-    let count = ast.MAX_TOKENS + 1
-    let tokens = lexer.Tokens { kinds: Vec.filled(count, .Semi), lows: Vec.filled(count, 0), pages: [], comments: [], errors: [] }
+    // One for each `;`, and the `Eof`.
+    let src: Vec<u8> = Vec.filled(ast.MAX_TOKENS, ';')
+    let tokens = lexer.lex(src)
     let all = names.Names.new()
-    let got = try parse(b"", tokens, mut all)
+    let got = try parse(src, tokens, mut all)
     assert got is .Err(ast.TooManyTokens {})
     // The table is still there.
     assert all.len() > 0

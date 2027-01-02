@@ -263,16 +263,18 @@ priv const FIXED: [Fixed; 105] = [
     Fixed { text: "%=", kind: .PercentEq },
 ]
 
-/// Maps the first 8 bytes of a token to its kind: a perfect hash over `FIXED`, whose texts all fit
-/// in 8 bytes. The multiplier was found by trying random ones; a collision fails the build.
-/// Empty slots hold no bytes, and no token is empty.
 priv const SLOT_BITS: u64 = 9
 priv const SLOTS: u64 = 512
+/// Found by trying random ones. A collision fails the build.
 priv const MULTIPLIER: u64 = 0x3bb7_2ff6_61d7_5d5b
 
+/// Maps the first 8 bytes of a token to its kind: a perfect hash over `FIXED`, whose texts all fit
+/// in 8 bytes. The lengths are `SLOTS` and twice that, which Blood doesn't take as constants here.
 priv struct Table {
+    /// Empty slots hold no bytes, and no token is empty.
     texts: [u64; 512]
-    /// The second half is all `Ident`, for the words that aren't in `texts`.
+    /// The second half is all `Ident`, for the words that aren't in `texts`. With one half and an `if`, lexing `varied.roze`
+    /// takes 37% longer. `common.roze` doesn't show that, as it repeats itself.
     kinds: [Kind; 1024]
 }
 

@@ -5,15 +5,15 @@ namespace lexer
 priv fn agrees(src: [u8]) -> bool {
     let t = lex(src)
     let slow = lex_with(src, false)
-    if t.kinds != slow.kinds || t.lows != slow.lows || t.pages != slow.pages || t.comments != slow.comments || t.errors != slow.errors { return false }
+    if t.kinds != slow.kinds || t.starts.lows != slow.starts.lows || t.starts.pages != slow.starts.pages || t.comments != slow.comments || t.errors != slow.errors { return false }
     let want = ref_lex(src)
-    if t.kinds.len() != want.tokens.len() || t.lows.len() != t.kinds.len() || t.comments.len() != want.comments.len() { return false }
+    if t.kinds.len() != want.tokens.len() || t.starts.lows.len() != t.kinds.len() || t.comments.len() != want.comments.len() { return false }
     let at: u64 = first_token(src)
     let comment: u64 = 0
     let page: u32 = 0
     for i in 0..t.kinds.len() {
         let seen = Seen { kind: t.kinds[i], start: t.start(i), end: t.end(src, i) }
-        if want.tokens[i] != seen || t.next_start(i, mut page) != seen.start { return false }
+        if want.tokens[i] != seen || t.starts.next(i, mut page) != seen.start { return false }
         while comment < t.comments.len() && t.comments[comment] < seen.start {
             let found = Seen { kind: want.comments[comment].kind, start: t.comments[comment], end: Tokens.comment_end(src, t.comments[comment]) }
             if want.comments[comment] != found || !is_gap(t, src, at, found.start.to_u64()) { return false }
@@ -319,7 +319,7 @@ test "memory follows the number of tokens" {
         let allocated = std.perf.heap_bytes()
         let t = lex(src)
         allocated = std.perf.heap_bytes() - allocated
-        assert t.kinds.cap() == t.lows.cap()
+        assert t.kinds.cap() == t.starts.lows.cap()
         assert t.kinds.cap() <= t.kinds.len() * 9 / 8 + 2 * BLOCK
         // Everything together, also what was copied from and freed while it grew.
         assert allocated < 30 * t.kinds.len() + 4 * src.len() + 100_000
@@ -378,7 +378,7 @@ test "starts in a source of many pages" {
     for _ in 0..70_000 { src.push(' ') }
     assert agrees(src)
     let t = lex(src)
-    assert t.pages.len() == src.len() >> 16
+    assert t.starts.pages.len() == src.len() >> 16
     assert t.start(0) == 0 && t.start(139_999) == 139_999
     assert src[t.start(140_000).to_u64()] == 'b' && t.kinds[140_000] == .Str
     // Out of order too.
@@ -456,5 +456,30 @@ test "the examples lex without errors" {
             assert lex(crlf).errors.is_empty() && agrees(crlf)
             assert lex(crlf).kinds == lex(src).kinds
         }
+    }
+}
+
+/// Which of the tables' classes the byte `c` is in, looked up like `classes` does.
+priv fn classes_of(low: [u8; 32], high: [u8; 32], c: u8) -> u8 { low[(c & 15).to_u64()] & high[(c >> 4).to_u64()] }
+
+priv fn is_one_of(text: str, c: u8) -> bool { std.bytes.of_str(text).any { other => other == c } }
+
+test "the class tables have the right characters" {
+    for byte in 0..256 {
+        let c = byte.to_u8()
+        let letter = c | 32
+        let token = classes_of(TOKEN_LOW, TOKEN_HIGH, c)
+        assert (token & IS_DIGIT != 0) == (c >= '0' && c <= '9')
+        assert (token & IS_WORD != 0) == ((c >= '0' && c <= '9') || (letter >= 'a' && letter <= 'z') || c == '_')
+        assert (token & IS_SPACE != 0) == (c == ' ' || (c >= 9 && c <= 13))
+
+        let pair = classes_of(PAIR_LOW, PAIR_HIGH, c)
+        assert (pair & BEFORE_EQ != 0) == is_one_of("!%&*+-/<=>^|~\\", c)
+        assert (pair & DOUBLES != 0) == is_one_of("&.:<>|", c)
+        assert (pair & STARTS_COMMENT != 0) == is_one_of("-/", c)
+        assert (pair & BEFORE_GT != 0) == is_one_of("-=", c)
+
+        let is_control = (c < 32 && !(c >= 9 && c <= 13)) || c == 127
+        assert (classes_of(SPECIAL_LOW, SPECIAL_HIGH, c) != 0) == (is_one_of("\"#'\\`", c) || is_control || c >= 128)
     }
 }

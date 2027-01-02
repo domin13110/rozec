@@ -137,5 +137,5 @@ test "long names with the same hash stay different" {
     assert names.add(b"part_of_waggvtqv", 0).id == 0
     let other = names.add(b"part_of_unwnkbgb", 0)
     assert other.id == 1 && names.text(other).eq(b"part_of_unwnkbgb")
-    assert std.bytes.load_u32_le(names.heads, HEAD + 8) == std.bytes.load_u32_le(names.heads, 2 * HEAD + 8)
+    assert long_hash(names, 1) == long_hash(names, 2)
 }

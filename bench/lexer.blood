@@ -15,7 +15,7 @@ priv fn rest(src: [u8], tokens: lexer.Tokens) -> Rest {
     let found = find(tokens.kinds)
     let ids: Vec<names.Name> = Vec.filled(found.names.len(), names.Name { id: 0 })
     let page: u32 = 0
-    for i in 0..found.names.len() { ids[i] = all.add(src, tokens.next_start(found.names[i].to_u64(), mut page).to_u64()) }
+    for i in 0..found.names.len() { ids[i] = all.add(src, tokens.starts.next(found.names[i].to_u64(), mut page).to_u64()) }
     Rest { names: all, ids, unmatched: unmatched(found.brackets) }
 }
 
@@ -59,12 +59,6 @@ priv fn unmatched(brackets: [lexer.Kind]) -> u64 {
     count + closes.len()
 }
 
-/// The bytes of heap that the result holds, counted as the capacity of its arrays.
-priv fn held(t: lexer.Tokens) -> u64 {
-    t.kinds.cap() * std.mem.size_of<lexer.Kind>() + t.lows.cap() * std.mem.size_of<u16>() + (t.pages.cap() + t.comments.cap()) * std.mem.size_of<u32>()
-        + t.errors.cap() * std.mem.size_of<lexer.Error>()
-}
-
 /// Runs are sorted: the first is the fastest, and the middle one the median.
 priv fn line(what: str, path: str, bytes: u64, times: Vec<u64>, heap: u64) -> str {
     let median = times[RUNS / 2]
@@ -98,7 +92,7 @@ priv fn measure(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError }
     allocated = std.perf.heap_bytes() - allocated
     allocs = std.perf.heap_allocs() - allocs
     let more = rest(src, t)
-    let heap = held(t)
+    let heap = t.heap()
     let ids = more.ids.cap() * std.mem.size_of<names.Name>()
     "${line("lex", path, src.len(), lex_times, heap)} tokens=${t.kinds.len()} comments=${t.comments.len()} errors=${t.errors.len()} allocated=$allocated allocs=$allocs\n${line("stream", path, src.len(), stream_times, heap + ids)} names=${more.ids.len()} different=${more.names.len()} unmatched=${more.unmatched}\n"
 }

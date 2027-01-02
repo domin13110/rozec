@@ -47,7 +47,7 @@ priv struct Parser {
 
     /// The next token.
     at: u32
-    /// For `Tokens.next_start`.
+    /// For `Starts.next`.
     page: u32
     /// What `at` is, or what is left of it when the grammar took its first byte, or `Eof` while `lost`.
     kind: lexer.Kind
@@ -147,7 +147,7 @@ priv fn is_half(p: Parser) -> ast.Start { if p.kind == p.kinds[p.at.to_u64()] { 
 /// The id of the name that the next token is.
 @inline
 priv fn word(mut p: Parser) -> names.Name {
-    let start = p.tokens.next_start(p.at.to_u64(), mut p.page)
+    let start = p.tokens.starts.next(p.at.to_u64(), mut p.page)
     p.names.add(p.src, start.to_u64())
 }
 

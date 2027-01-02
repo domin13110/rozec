@@ -10,11 +10,7 @@ namespace lexer
 /// is read from the source. The last token is always `Eof`.
 pub struct Tokens {
     pub kinds: Vec<Kind>
-    /// The low 16 bits of where each token starts. `start` adds the rest.
-    pub lows: Vec<u16>
-    /// For every further 64 KB of the source, the first token that starts there or later. So it is
-    /// empty for most files.
-    pub pages: Vec<u32>
+    pub starts: Starts
     /// Where each comment starts that isn't a doc comment, in order. They aren't tokens, so that the
     /// parser doesn't have to skip them. `comment_end` gives the end.
     pub comments: Vec<u32>
@@ -26,22 +22,12 @@ pub struct Tokens {
 pub fn lex(src: [u8]) -> Tokens { lex_with(src, true) }
 
 /// Where token `i` starts.
-pub fn Tokens.start(tokens: Tokens, i: u64) -> u32 {
-    let low: u64 = 0
-    let high = tokens.pages.len()
-    while low < high {
-        let middle = (low + high) / 2
-        if tokens.pages[middle].to_u64() <= i { low = middle + 1 } else { high = middle }
-    }
-    (low.to_u32() << 16) | tokens.lows[i].to_u32()
-}
+pub fn Tokens.start(tokens: Tokens, i: u64) -> u32 { tokens.starts.at(i) }
 
-/// `start` for a caller that goes through the tokens in order and keeps `page` between the calls,
-/// from 0. Much faster in big files.
-@inline(always)
-pub fn Tokens.next_start(tokens: Tokens, i: u64, mut page: u32) -> u32 {
-    while page.to_u64() < tokens.pages.len() && tokens.pages[page.to_u64()].to_u64() <= i { page += 1 }
-    (page << 16) | tokens.lows[i].to_u32()
+/// The bytes of heap that the tokens hold.
+pub fn Tokens.heap(tokens: Tokens) -> u64 {
+    tokens.kinds.cap() * std.mem.size_of<Kind>() + tokens.starts.heap() + tokens.comments.cap() * std.mem.size_of<u32>()
+        + tokens.errors.cap() * std.mem.size_of<Error>()
 }
 
 /// Where token `i` ends. Scans the token again, which is cheap for all but long strings.
@@ -69,12 +55,11 @@ pub fn Tokens.comment_end(src: [u8], start: u32) -> u32 {
 }
 
 priv struct State {
-    /// Filled up to `len`; the rest is room for the next tokens.
+    /// This and `starts` are filled up to `len`; the rest is room for the next tokens.
     kinds: Vec<Kind>
-    lows: Vec<u16>
+    starts: Starts
     len: u64
     src_len: u64
-    pages: Vec<u32>
     comments: Vec<u32>
     errors: Vec<Error>
     /// The open holes of templates, innermost last.
@@ -91,7 +76,7 @@ priv struct Hole {
 
 /// `simd: false` lexes everything one token at a time, for comparing the two.
 priv fn lex_with(src: [u8], simd: bool) -> Tokens {
-    let s = State { kinds: [], lows: [], len: 0, src_len: src.len(), pages: [], comments: [], errors: [], holes: [] }
+    let s = State { kinds: [], starts: Starts { lows: [], pages: [] }, len: 0, src_len: src.len(), comments: [], errors: [], holes: [] }
     if src.len() > std.u32.MAX.to_u64() {
         add(mut s.errors, 0, 0, .TooLong)
         s.push(.Eof, 0)
@@ -142,12 +127,12 @@ priv fn State.finish(move s: State) -> Tokens {
     // Only when much of a source after a dense start has no tokens.
     if s.len + s.len / 8 + BLOCK < s.kinds.len() {
         resize(mut s.kinds, s.len, s.len, .Eof)
-        resize(mut s.lows, s.len, s.len, 0)
+        resize(mut s.starts.lows, s.len, s.len, 0)
     }
     s.kinds.truncate(s.len)
-    s.lows.truncate(s.len)
+    s.starts.lows.truncate(s.len)
     if s.errors.len() > 1 { s.errors.sort_by { a, b => a.start.cmp(b.start) } }
-    Tokens { kinds: s.kinds, lows: s.lows, pages: s.pages, comments: s.comments, errors: s.errors }
+    Tokens { kinds: s.kinds, starts: s.starts, comments: s.comments, errors: s.errors }
 }
 
 /// The bytes of source that `lex_blocks` looks at at once, and so the most tokens it adds before it
@@ -168,7 +153,7 @@ priv fn State.grow(mut s: State, at: u64) {
     let guess = if at < 1024 { std.num.min(left / 4, 8192) } else { left * s.len / at * 33 / 32 }
     let len = s.len + std.num.max(guess, s.len / 8) + BLOCK
     resize(mut s.kinds, s.len, len, .Eof)
-    resize(mut s.lows, s.len, len, 0)
+    resize(mut s.starts.lows, s.len, len, 0)
 }
 
 /// Keeps the first `used` and makes the length `len`.
@@ -180,24 +165,10 @@ priv fn resize<T: std.Copy>(mut v: Vec<T>, used: u64, len: u64, move filler: T) 
 
 priv fn State.push(mut s: State, kind: Kind, start: u64) {
     if s.len == s.kinds.len() { s.reserve(start) }
-    s.turn_pages(start)
+    turn_pages(mut s.starts, s.len, start)
     s.kinds[s.len] = kind
-    s.lows[s.len] = (start & 0xFFFF).to_u16()
+    s.starts.lows[s.len] = low_bits(start)
     s.len += 1
-}
-
-/// Has to come before the next token gets its place, which is at `start` or later.
-@inline(always)
-priv fn State.turn_pages(mut s: State, start: u64) {
-    while s.pages.len() < start >> 16 { s.pages.push(s.len.to_u32()) }
-}
-
-/// Where the last token starts.
-priv fn State.last_start(s: State) -> u64 {
-    let last = s.len - 1
-    let page = s.pages.len()
-    while page > 0 && s.pages[page - 1].to_u64() > last { page -= 1 }
-    (page << 16) | s.lows[last].to_u64()
 }
 
 /// Lexes the token, comment or whitespace at `at`, which must be inside `src`. Returns where the
@@ -206,7 +177,7 @@ priv fn State.token(mut s: State, src: [u8], at: u64) -> u64 {
     let c = src[at]
     if is(c, SPACE) { return run_end(src, at, SPACE) }
     if is(c, DIGIT) {
-        let tuple_index = s.len > 0 && is_dot(src, s.last_start())
+        let tuple_index = s.len > 0 && is_dot(src, start_of_last(s.starts, s.len - 1))
         let (end, kind) = number_end(src, at, tuple_index, mut s.errors)
         s.push(kind, at)
         return end
@@ -224,6 +195,7 @@ priv fn State.token(mut s: State, src: [u8], at: u64) -> u64 {
         return name_end(src, start, mut s.errors)
     }
     let next = byte_at(src, at + 1)
+    // An arm that doesn't return is for plain punctuation, which is added below.
     match c {
         '"' => {
             let start = s.take_word(src, at)
@@ -270,7 +242,7 @@ priv fn State.token(mut s: State, src: [u8], at: u64) -> u64 {
                     s.push(.Ident, start)
                     return name_end(src, start, mut s.errors)
                 }
-                // Not a prefix after all.
+                // Not a prefix after all, so the word that `take_word` dropped comes back.
                 s.len += 1
             }
             let after = byte_at(src, run_end(src, at + 1, SPACE))
@@ -305,7 +277,7 @@ priv fn is_dot(src: [u8], start: u64) -> bool { src[start] == '.' && byte_at(src
 priv fn State.take_word(mut s: State, src: [u8], at: u64) -> u64 {
     // Without the first check, every `#` line after a long name would scan that name again.
     if s.len == 0 || !is(src[at - 1], WORD) { return at }
-    let start = s.last_start()
+    let start = start_of_last(s.starts, s.len - 1)
     if is(src[start], DIGIT) || word_end(src, start) != at { return at }
     s.len -= 1
     start
@@ -386,50 +358,63 @@ priv fn half_table(table: [Class; 8], high: bool) -> [u8; 32] {
     twice(out)
 }
 
-priv const CLASSES_TOKEN: [Class; 8] = [
-    // 0-9
-    Class { bit: 1, low: 0x03FF, high: 0x0008 },
-    // A-O a-o
-    Class { bit: 2, low: 0xFFFE, high: 0x0050 },
-    // P-Z p-z
-    Class { bit: 4, low: 0x07FF, high: 0x00A0 },
-    // _
-    Class { bit: 8, low: 0x8000, high: 0x0020 },
-    // \t \n \v \f \r
-    Class { bit: 16, low: 0x3E00, high: 0x0001 },
-    // Space
-    Class { bit: 32, low: 0x0001, high: 0x0004 },
-    Class { bit: 64, low: 0, high: 0 },
-    Class { bit: 128, low: 0, high: 0 },
-]
+// A test compares the sets with the characters they stand for.
+
+priv const NO_CLASS: Class = Class { bit: 0, low: 0, high: 0 }
 
 priv const IS_DIGIT: u8 = 1
-priv const IS_WORD: u8 = 15
-priv const IS_SPACE: u8 = 48
+priv const A_TO_O: u8 = 2
+priv const P_TO_Z: u8 = 4
+priv const UNDERSCORE: u8 = 8
+priv const LINE_SPACE: u8 = 16
+priv const SPACE_BAR: u8 = 32
+priv const IS_WORD: u8 = IS_DIGIT | A_TO_O | P_TO_Z | UNDERSCORE
+priv const IS_SPACE: u8 = LINE_SPACE | SPACE_BAR
 
-priv const CLASSES_PAIR: [Class; 8] = [
-    // ! % & * + - /
-    Class { bit: 1, low: 0xAC62, high: 0x0004 },
-    // < = >
-    Class { bit: 2, low: 0x7000, high: 0x0008 },
-    // ^ | ~, and \ which is special anyway
-    Class { bit: 4, low: 0x5000, high: 0x00A0 },
-    // & .
-    Class { bit: 8, low: 0x4040, high: 0x0004 },
-    // : < >
-    Class { bit: 16, low: 0x5400, high: 0x0008 },
-    // |
-    Class { bit: 32, low: 0x1000, high: 0x0080 },
-    // - /
-    Class { bit: 64, low: 0xA000, high: 0x0004 },
-    // - =
-    Class { bit: 128, low: 0x2000, high: 0x000C },
+priv const CLASSES_TOKEN: [Class; 8] = [
+    Class { bit: IS_DIGIT, low: 0x03FF, high: 0x0008 },
+    Class { bit: A_TO_O, low: 0xFFFE, high: 0x0050 },
+    Class { bit: P_TO_Z, low: 0x07FF, high: 0x00A0 },
+    Class { bit: UNDERSCORE, low: 0x8000, high: 0x0020 },
+    // \t \n \v \f \r
+    Class { bit: LINE_SPACE, low: 0x3E00, high: 0x0001 },
+    Class { bit: SPACE_BAR, low: 0x0001, high: 0x0004 },
+    NO_CLASS, NO_CLASS,
 ]
 
-priv const BEFORE_EQ: u8 = 7
-priv const DOUBLES: u8 = 56
+/// `! % & * + - /`
+priv const OPERATORS: u8 = 1
+/// `< = >`
+priv const COMPARISONS: u8 = 2
+/// `^ | ~`, and `\`, which is special anyway.
+priv const BITS: u8 = 4
+/// `& .`
+priv const AND_DOT: u8 = 8
+/// `: < >`
+priv const COLON_ANGLES: u8 = 16
+/// `|`
+priv const BAR: u8 = 32
+/// `- /`
 priv const STARTS_COMMENT: u8 = 64
+/// `- =`
 priv const BEFORE_GT: u8 = 128
+priv const BEFORE_EQ: u8 = OPERATORS | COMPARISONS | BITS
+/// What is one token with itself, such as `&&`.
+priv const DOUBLES: u8 = AND_DOT | COLON_ANGLES | BAR
+
+priv const CLASSES_PAIR: [Class; 8] = [
+    Class { bit: OPERATORS, low: 0xAC62, high: 0x0004 },
+    Class { bit: COMPARISONS, low: 0x7000, high: 0x0008 },
+    Class { bit: BITS, low: 0x5000, high: 0x00A0 },
+    Class { bit: AND_DOT, low: 0x4040, high: 0x0004 },
+    Class { bit: COLON_ANGLES, low: 0x5400, high: 0x0008 },
+    Class { bit: BAR, low: 0x1000, high: 0x0080 },
+    Class { bit: STARTS_COMMENT, low: 0xA000, high: 0x0004 },
+    Class { bit: BEFORE_GT, low: 0x2000, high: 0x000C },
+]
+
+/// Every class of `CLASSES_SPECIAL`. They don't need to be told apart.
+priv const IS_SPECIAL: u8 = 255
 
 priv const CLASSES_SPECIAL: [Class; 8] = [
     // " # '
@@ -444,7 +429,7 @@ priv const CLASSES_SPECIAL: [Class; 8] = [
     Class { bit: 32, low: 0x8000, high: 0x0080 },
     // Outside ASCII
     Class { bit: 64, low: 0xFFFF, high: 0xFF00 },
-    Class { bit: 128, low: 0, high: 0 },
+    NO_CLASS,
 ]
 
 priv const TOKEN_LOW: [u8; 32] = half_table(CLASSES_TOKEN, false)
@@ -454,29 +439,35 @@ priv const PAIR_HIGH: [u8; 32] = half_table(CLASSES_PAIR, true)
 priv const SPECIAL_LOW: [u8; 32] = half_table(CLASSES_SPECIAL, false)
 priv const SPECIAL_HIGH: [u8; 32] = half_table(CLASSES_SPECIAL, true)
 
+@inline(always)
+priv fn bytes_of(c: u8) -> simd<u8, 32> { std.simd.u8x32.splat(c) }
+
+/// The bytes that are in any of the classes `bits`.
+@inline(always)
+priv fn in_any(found: simd<u8, 32>, bits: u8) -> simd<bool, 32> { (found & bytes_of(bits)) != bytes_of(0) }
+
 /// The masks of 32 bytes. Reads one byte more, for the pairs.
 @inline(always)
 priv fn half_masks(src: [u8], at: u64) -> Masks {
     let v = std.simd.u8x32.load(src, at)
     let next = std.simd.u8x32.load(src, at + 1)
-    let none = std.simd.u8x32.splat(0)
     let token = classes(std.simd.u8x32.from_array(TOKEN_LOW), std.simd.u8x32.from_array(TOKEN_HIGH), v)
     let pair = classes(std.simd.u8x32.from_array(PAIR_LOW), std.simd.u8x32.from_array(PAIR_HIGH), v)
     let special = classes(std.simd.u8x32.from_array(SPECIAL_LOW), std.simd.u8x32.from_array(SPECIAL_HIGH), v)
     let doubled = v == next
-    let pairs = (((pair & std.simd.u8x32.splat(BEFORE_EQ)) != none) & (next == std.simd.u8x32.splat('=')))
-        | (((pair & std.simd.u8x32.splat(DOUBLES)) != none) & doubled)
-        | (((pair & std.simd.u8x32.splat(BEFORE_GT)) != none) & (next == std.simd.u8x32.splat('>')))
-    let specials = (special != none)
-        | (((pair & std.simd.u8x32.splat(STARTS_COMMENT)) != none) & doubled)
-        | ((v == std.simd.u8x32.splat('/')) & (next == std.simd.u8x32.splat('*')))
+    let with_eq = in_any(pair, BEFORE_EQ) & (next == bytes_of('='))
+    let with_same = in_any(pair, DOUBLES) & doubled
+    let arrow = in_any(pair, BEFORE_GT) & (next == bytes_of('>'))
+    // `--` is one in Luau.
+    let line_comment = in_any(pair, STARTS_COMMENT) & doubled
+    let block_comment = (v == bytes_of('/')) & (next == bytes_of('*'))
     Masks {
-        word: ((token & std.simd.u8x32.splat(IS_WORD)) != none).bitmask().to_u64()
-        space: ((token & std.simd.u8x32.splat(IS_SPACE)) != none).bitmask().to_u64()
-        digit: (token == std.simd.u8x32.splat(IS_DIGIT)).bitmask().to_u64()
-        dot: (v == std.simd.u8x32.splat('.')).bitmask().to_u64()
-        pair: pairs.bitmask().to_u64()
-        special: specials.bitmask().to_u64()
+        word: in_any(token, IS_WORD).bitmask().to_u64()
+        space: in_any(token, IS_SPACE).bitmask().to_u64()
+        digit: in_any(token, IS_DIGIT).bitmask().to_u64()
+        dot: (v == bytes_of('.')).bitmask().to_u64()
+        pair: (with_eq | with_same | arrow).bitmask().to_u64()
+        special: (in_any(special, IS_SPECIAL) | line_comment | block_comment).bitmask().to_u64()
     }
 }
 
@@ -506,7 +497,69 @@ priv fn build_keep() -> [u64; 65] {
     keep
 }
 
-/// Lexes whole blocks from `at`, a token boundary, until too little of the source is left. Returns
+/// The tokens of a block, one bit per byte, lowest first.
+@derive(Copy)
+priv struct Found {
+    /// The first byte of each token.
+    starts: u64
+    /// The bytes that belong to the token of the byte before them.
+    inside: u64
+    /// The `starts` of numbers.
+    numbers: u64
+    /// The `starts` of what `State.token` has to look at are in here. Other bits mean nothing.
+    special: u64
+    /// How many bytes of the block hold whole tokens. 0 when it starts with a word that fills it.
+    len: u64
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn find_tokens(m: Masks) -> Found {
+    let pair = m.pair & ~m.special
+    // Three or more bytes that pair up, such as `>>=`, and every `..`, which can be `..=`.
+    let special = m.special | (pair & ((pair >> 1) | m.dot))
+    let inside = (m.word & (m.word << 1)) | (pair << 1)
+    let starts = ~(inside | m.space)
+    // A number is simple when it is digits only. Adding one at the start of a run of digits
+    // carries to the byte after it.
+    let numbers = m.digit & starts
+    let after_numbers = (numbers + m.digit) & ~m.digit
+    if after_numbers & (m.word | m.dot) != 0 { special |= numbers }
+    // A word at the end of the block may go on, and so may the last byte.
+    let may_go_on = m.word | (starts & (1 << 63))
+    Found { starts, inside, numbers, special, len: 64 - (~may_go_on).leading_zeros() }
+}
+
+/// The bits below the lowest one of `mask`, or all when there is none: then 0 - 1 wraps around.
+@inline(always)
+@overflow(wrap)
+priv fn below_lowest(mask: u64) -> u64 { (mask & mask.wrapping_neg()) - 1 }
+
+/// Adds the tokens that start at the bits of `which`, none of them special. The block is at `at`.
+@inline(always)
+@overflow(wrap)
+priv fn State.push_simple(mut s: State, src: [u8], at: u64, found: Found, which: u64) {
+    s.reserve(at)
+    let kinds = s.kinds.slice_mut(s.len, s.len + BLOCK)
+    let lows = s.starts.lows.slice_mut(s.len, s.len + BLOCK)
+    let left = which
+    let n: u64 = 0
+    while left != 0 {
+        let bit = left.trailing_zeros()
+        // Without its lowest bit.
+        left &= left - 1
+        let start = at + bit
+        // The run of `inside` after it. Two shifts, as one by 64 isn't possible.
+        let len = (~((found.inside >> bit) >> 1)).trailing_zeros() + 1
+        let kind = fixed_kind(std.bytes.load_u64_le(src, start) & KEEP[len])
+        kinds[n] = if (found.numbers >> bit) & 1 == 1 { Kind.Int } else { kind }
+        lows[n] = low_bits(start)
+        n += 1
+    }
+    s.len += n
+}
+
+/// Lexes whole blocks from `from`, a token boundary, until too little of the source is left. Returns
 /// where it stopped.
 ///
 /// A block starts at a token boundary and isn't aligned. A token that may go on after the block is
@@ -515,62 +568,33 @@ priv fn build_keep() -> [u64; 65] {
 priv fn State.lex_blocks(mut s: State, src: [u8], from: u64) -> u64 {
     let at = from
     while at + BLOCK + LOOKAHEAD <= src.len() {
-        // All starts in a block have the same high bits. 1 block in 1024 would not.
-        if (at ^ (at + BLOCK)) >> 16 != 0 {
+        // 1 block in 1024 isn't.
+        if !is_one_page(at, at + BLOCK) {
             at = s.special(src, at)
             continue
         }
-        s.turn_pages(at)
-        let m = block_masks(src, at)
-        let pair = m.pair & ~m.special
-        // Three or more bytes that pair up, such as `>>=`, and every `..`, which can be `..=`.
-        let special = m.special | (pair & ((pair >> 1) | m.dot))
-        // The bytes that belong to the token of the byte before them.
-        let inside = (m.word & (m.word << 1)) | (pair << 1)
-        let starts = ~(inside | m.space)
-        // A number is simple when it is digits only. Adding one at the start of a run of digits
-        // carries to the byte after it.
-        let numbers = m.digit & starts
-        let after = (numbers + m.digit) & ~m.digit
-        if after & (m.word | m.dot) != 0 { special |= numbers }
-
-        // A word at the end of the block may go on, and so may the last byte.
-        let open = m.word | (starts & (1 << 63))
-        let end: u64 = 64 - (~open).leading_zeros()
-        if end == 0 {
+        turn_pages(mut s.starts, s.len, at)
+        let found = find_tokens(block_masks(src, at))
+        if found.len == 0 {
             at = s.token(src, at)
             continue
         }
-        let live = starts & (std.u64.MAX >> (64 - end))
-        let next = at + end
+        // The tokens that are still to be added.
+        let left = found.starts & (std.u64.MAX >> (64 - found.len))
+        let next = at + found.len
         loop {
-            let first_special = special & live
-            let simple = live & ((first_special & first_special.wrapping_neg()) - 1)
-            s.reserve(at)
-            let kinds = s.kinds.slice_mut(s.len, s.len + BLOCK)
-            let lows = s.lows.slice_mut(s.len, s.len + BLOCK)
-            let n: u64 = 0
-            while simple != 0 {
-                let bit = simple.trailing_zeros()
-                simple &= simple - 1
-                let start = at + bit
-                let len = (~((inside >> bit) >> 1)).trailing_zeros() + 1
-                let kind = fixed_kind(std.bytes.load_u64_le(src, start) & KEEP[len])
-                kinds[n] = if (numbers >> bit) & 1 == 1 { Kind.Int } else { kind }
-                lows[n] = (start & 0xFFFF).to_u16()
-                n += 1
-            }
-            s.len += n
-            if first_special == 0 { break }
+            let specials = found.special & left
+            s.push_simple(src, at, found, left & below_lowest(specials))
+            if specials == 0 { break }
 
-            let after = s.special(src, at + first_special.trailing_zeros())
+            let resume = s.special(src, at + specials.trailing_zeros())
             // The masks still hold for what follows, unless the token ended inside what they take
             // for one token, such as the `/=` in `/* */=`.
-            if after >= next || (inside >> (after - at)) & 1 == 1 {
-                next = after
+            if resume >= next || (found.inside >> (resume - at)) & 1 == 1 {
+                next = resume
                 break
             }
-            live &= std.u64.MAX << (after - at)
+            left &= std.u64.MAX << (resume - at)
         }
         at = next
     }

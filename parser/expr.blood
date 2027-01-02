@@ -779,7 +779,7 @@ priv fn label(mut p: Parser) -> Option<names.Name> {
 
 /// Without the `'`.
 priv fn label_name(mut p: Parser) -> names.Name {
-    let start = p.tokens.next_start(p.at.to_u64(), mut p.page)
+    let start = p.tokens.starts.next(p.at.to_u64(), mut p.page)
     p.names.add(p.src, start.to_u64() + 1)
 }
 
