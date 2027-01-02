@@ -1,6 +1,7 @@
 # Code review: readability and struct packing
 
-Three reviews of commit b540683, by one agent each, one after the other. They only reviewed: **nothing here is changed in the code yet.**
+Three reviews of commit b540683, by one agent each, one after the other. They only reviewed. **Done since then:** of the lexer and names 1, 2, 3, 5 (a comment), 11, 18, 20 to 23 and the `Starts` type; of the syntax tree 1 to 5 (without `open`), 7 (a comment), 10 and 12; of the
+parser 1 to 8 (without mixing `eat` more), 11 (`Rules`), and the limit of 64 words. The rest is open. Line numbers are those of b540683.
 The orchestrator checked a sample of the findings against the code, but repeated none of the measurements. `<scratch>` was a temporary folder that is not kept.
 
 ## Review of `lexer/` and `names/` at b540683: readability and memory layout

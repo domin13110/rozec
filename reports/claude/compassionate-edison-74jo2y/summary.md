@@ -138,10 +138,23 @@ errors and now gives one.
 **Changes to earlier phases:** the builder trapped on `struct A<T>(T) where T: B;` and now takes the `where` after the
 fields of a tuple struct. `names` starts with 42 known words. The synthetic `bench/ast.blood` is gone.
 
+## After the review of readability
+
+The recommended fixes of [code review.md](<code review.md>) are applied, without a measurable change in time or memory:
+
+- **Lexer and names:** `lex_blocks` is in parts, 2-byte starts are hidden in `Starts`, the layout of a name is in one place, and the bits of the character classes have names and a test.
+- **Syntax tree:** all bits are in `layout.blood`, `many` has real names, and `a.plus(b).plus(c)` replaces nested calls.
+- **Parser:** `skip` is in six parts, the rules for expressions are a struct (`Rules`), and misleading names are gone.
+- **Check:** old and new gave the same trees, errors and places for 645,000 broken sources.
+- **Bug found by more random seeds:** the change that made `#![a]` a single error left the rest of the attribute without any error where a value was expected, as
+  in `let a = #![b] c;`. `InnerAttribute` covers all of it now.
+
+[CLAUDE.md](../../../CLAUDE.md) explains the code for whoever goes on.
+
 ## Final state
 
-- **Gate:** `blood check` is ok. `blood test` passes 85 of 85 in dev and release, and 100 more random seeds pass. `blood lint` exits with 1
-  because of 9 `unwired_export` warnings: functions for reading the tree that no later phase calls yet.
+- **Gate:** `blood check` is ok. `blood test` passes 86 of 86 in dev and release, and 1,000 more seeds of random tokens pass. `blood lint` exits with 1
+  because of 10 `unwired_export` warnings: functions for reading the tree that no later phase calls yet.
 - **10x target:** reached for memory in all phases, except for everything held on `varied.roze` (7.9x). In time it is only reached by lexer and parser together
   on `common.roze`, not on `varied.roze`, not by the lexer alone and not for reading the tree.
 - **Questions:** 32 in [open questions.md](<open questions.md>). The ones that change most code are 15 to 19, 21 and 22.

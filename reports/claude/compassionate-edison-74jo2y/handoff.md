@@ -34,7 +34,7 @@ The heap with ids leaves out the table of different names, about 60 KB for the 1
 ### Improvements
 - **Starts in 16 bits.** A token takes 3 bytes, not 5. The high bits come from `pages`, one entry for each
   64 KB of source, so most files have none. Reading in order costs one predictable comparison
-  (`Tokens.next_start`), reading anywhere a binary search over the pages (`Tokens.start`).
+  (`Starts.next`), reading anywhere a binary search over the pages (`Tokens.start`).
 - **Names** are in their own namespace, `names/`, for the parser to call on each `Ident`. The id then goes
   straight into the tree, and isn't stored twice. About 8 ns per name on `common.roze`.
 - **Spare memory** is given back when a source starts dense and goes on thin. Before, 2 KB of `;` in front of
